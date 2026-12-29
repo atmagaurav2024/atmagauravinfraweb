@@ -4,7 +4,7 @@
 
 // ── PETTY CASH ────────────────────────────────────────────
 var PC_LIMIT=50;
-function pcShowMore(n){ PC_LIMIT=n?PC_LIMIT+n:100000; pcRenderList(); }
+function pcShowMore(n){ PC_LIMIT+=(n||50); pcRenderList(); }
 var PC_IN=[], PC_EXP=[], PC_EMPS=[], PC_PROJS=[], PC_ACTIVE=null, PC_CAT='all';
 var PC_SITE_TAB='all';
 // Date-range filter — 'all'|'today'|'week'|'month'|'year'|'custom'.
@@ -742,7 +742,14 @@ function pcRenderList(){
         '</div>'+
       '</div>'+
     '</div>';
-  }).join('')+(pcTotalN>PC_LIMIT?'<div style="display:flex;gap:8px;justify-content:center;margin:6px 0 14px;"><button class="btn btn-outline" onclick="pcShowMore(100)">Show 100 more</button><button class="btn btn-outline" onclick="pcShowMore(0)">Show all '+pcTotalN+'</button></div>':'');
+  }).join('')+(pcTotalN>PC_LIMIT?'<div id="pc-more-sentinel" style="text-align:center;padding:14px;font-size:12px;color:var(--text3);font-weight:700;">&#9203; Loading more\u2026 <button class="btn btn-outline" style="margin-left:8px;" onclick="pcShowMore(50)">Load 50 more</button></div>':'');
+  // Infinite scroll: when the bottom marker comes into view, load the next 50
+  if(window._pcObs){ try{window._pcObs.disconnect();}catch(e){} window._pcObs=null; }
+  var sent=document.getElementById('pc-more-sentinel');
+  if(sent && 'IntersectionObserver' in window){
+    window._pcObs=new IntersectionObserver(function(es){ if(es[0].isIntersecting){ window._pcObs.disconnect(); window._pcObs=null; pcShowMore(50); } },{rootMargin:'300px'});
+    window._pcObs.observe(sent);
+  }
 }
 
 function pcToggleSrcEmp(){
