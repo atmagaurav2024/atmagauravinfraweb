@@ -1346,7 +1346,7 @@ function pcEdProjectsHtml(row){
   var method=(row.distribution_method==='contract')?'contract':(cur.length>1?'custom':'equal');
   var lab=function(id,name,contract,office){
     return '<label style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:12.5px;font-weight:'+(office?800:600)+';cursor:pointer;">'+
-      '<input type="checkbox" class="pce-ed-chk" value="'+id+'" data-name="'+String(name||'').replace(/"/g,'&quot;')+'" data-contract="'+contract+'"'+(curIds[id]?' checked':'')+' style="width:16px;height:16px;" onchange="pcEdUpdateAlloc()">'+(office?'&#127970; Office':(name||'Unnamed'))+'</label>';
+      '<input type="checkbox" class="pce-ed-chk" value="'+id+'" data-name="'+String(name||'').replace(/"/g,'&quot;')+'" data-contract="'+contract+'"'+(curIds[id]?' checked':'')+' style="width:16px;height:16px;" onchange="pcEdUpdateAlloc(\'chk\')">'+(office?'&#127970; Office':(name||'Unnamed'))+'</label>';
   };
   var list=lab('office','Office',0,true)+entryProjects(PC_PROJS).map(function(p){ return lab(p.id,p.short_name||p.name,parseFloat(p.contract_value)||0,false); }).join('');
   var rd=function(v,l){ return '<label style="flex:1;display:flex;align-items:center;gap:5px;background:var(--bg);border:1.5px solid var(--border);border-radius:8px;padding:7px 8px;font-size:11px;font-weight:700;cursor:pointer;"><input type="radio" name="pce-ed-dist" value="'+v+'"'+(method===v?' checked':'')+' onchange="pcEdUpdateAlloc()">'+l+'</label>'; };
@@ -1371,7 +1371,7 @@ function pcEdCompute(){
   var share=Math.round((amount/chosen.length)*100)/100;
   return {allocs:chosen.map(function(p){return {id:p.id,name:p.name,amount:share};}),method:'equal'};
 }
-function pcEdUpdateAlloc(){
+function pcEdUpdateAlloc(from){
   var wrap=document.getElementById('pce-ed-dist-wrap'), box=document.getElementById('pce-ed-alloc-box'), amtEl=document.getElementById('pce-ed-amount');
   if(!wrap||!box) return;
   var n=document.querySelectorAll('.pce-ed-chk:checked').length;
@@ -1379,6 +1379,13 @@ function pcEdUpdateAlloc(){
   var method=(document.querySelector('input[name="pce-ed-dist"]:checked')||{value:'equal'}).value;
   var custom=(n>1&&method==='custom');
   if(amtEl) amtEl.readOnly=custom;
+  if(custom && from==='chk'){
+    // Ticking/unticking a project must not change the total: re-share the same total equally among the ticked projects
+    var total=parseFloat(amtEl&&amtEl.value)||0;
+    var ids=Array.prototype.slice.call(document.querySelectorAll('.pce-ed-chk:checked')).map(function(c){return c.value;});
+    var share=Math.floor(total/ids.length*100)/100, used=0;
+    ids.forEach(function(id,i){ var v=(i===ids.length-1)?Math.round((total-used)*100)/100:share; PC_ED_CUSTOM[id]=v; used+=v; });
+  }
   var r=pcEdCompute();
   if(custom){
     box.innerHTML=r.allocs.map(function(a){ return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;"><span style="font-weight:700;">'+pcProjShort(a.name)+'</span><input class="finp" type="number" style="margin:0;width:120px;text-align:right;" value="'+a.amount+'" oninput="PC_ED_CUSTOM[\''+a.id+'\']=parseFloat(this.value)||0;pcEdCustomSum()"></div>'; }).join('')+
