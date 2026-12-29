@@ -695,6 +695,15 @@ function pcRenderList(){
     return ds>=pcDateRange[0] && ds<=pcDateRange[1];
   });
   if(!list.length){cont.innerHTML='<div style="text-align:center;padding:30px;color:var(--text3);">No records'+(pcDateRange?' for this period':'')+'.</div>';return;}
+  // Balance of that employee's petty cash right after each entry (all entries, oldest first)
+  var pcBalAfter={};
+  (function(){
+    var ds=function(i){ return i.date||(i.created_at||'').slice(0,10); };
+    var all=[].concat(PC_IN.map(function(i){return {r:i,s:1};}),PC_EXP.map(function(e){return {r:e,s:-1};}));
+    all.sort(function(a,b){ var x=ds(a.r), y=ds(b.r); if(x!==y) return x<y?-1:1; return new Date(a.r.created_at||0)-new Date(b.r.created_at||0); });
+    var run={};
+    all.forEach(function(o){ var k=o.r.emp_id||''; run[k]=(run[k]||0)+o.s*(parseFloat(o.r.amount)||0); pcBalAfter[(o.s>0?'in':'exp')+o.r.id]=run[k]; });
+  })();
   var pcTotalN=list.length;
   cont.innerHTML='<div style="font-size:11.5px;font-weight:800;color:var(--text2);margin:0 2px 8px;">&#128196; '+pcTotalN+' recorded entr'+(pcTotalN===1?'y':'ies')+(pcDateRange?' in this period':'')+(pcTotalN>PC_LIMIT?' \u00b7 showing latest '+PC_LIMIT:' \u00b7 showing all')+'</div>'+list.slice(0,PC_LIMIT).map(function(item){
     var isIn=item._type==='in'||tab==='cash-in';
@@ -714,7 +723,7 @@ function pcRenderList(){
         '<div>'+
           '<div style="font-size:13px;font-weight:800;color:var(--text);">'+(item.category||(isIn?'Cash In':'Expense'))+'</div>'+
           (purposeText?'<div style="font-size:12px;color:var(--text2);font-weight:600;margin-top:1px;">'+escPc(purposeText)+'</div>':'')+
-          '<div style="font-size:11px;color:var(--text3);margin-top:1px;">'+(pcEmpName(item.emp_id))+((!isIn&&item.project)?' · '+pcProjShort(item.project):'')+(item.date?' · '+fmtDate(item.date):'')+'</div>'+
+          '<div style="font-size:11px;color:var(--text3);margin-top:1px;">'+(item.date?'<b style="color:var(--text);font-size:12px;font-weight:900;">'+fmtDate(item.date)+'</b> · ':'')+(pcEmpName(item.emp_id))+((!isIn&&item.project)?' · '+pcProjShort(item.project):'')+'</div>'+
           (isIn&&item.funded_by?'<div style="font-size:11px;color:#1565C0;font-weight:700;">'+(item.funded_by_type==='transfer_out'?'&#8594; to '+pcEmpName(item.funded_by_emp):'&#8592; from '+item.funded_by)+'</div>':'')+
           (!isIn&&item.linked_id?'<div style="font-size:11px;color:#2E7D32;font-weight:800;margin-top:3px;">&#128279; Paid to party \u2014 attached to a '+(item.linked_kind==='work_advance'?'party advance':'bill payment')+'</div>':'')+
           (!isIn&&item.payout_status&&item.payout_status!=='not_applicable'?(function(){
@@ -729,6 +738,7 @@ function pcRenderList(){
       '</div>'+
       '<div style="text-align:right;">'+
         '<div style="font-size:15px;font-weight:900;color:'+col+';">'+(isIn?'+':'-')+pcFmt(item.amount)+'</div>'+
+        (pcBalAfter[(isIn?'in':'exp')+item.id]!==undefined?'<div style="font-size:10.5px;font-weight:700;color:'+(pcBalAfter[(isIn?'in':'exp')+item.id]<0?'#C62828':'var(--text3)')+';">Balance: '+pcFmt(pcBalAfter[(isIn?'in':'exp')+item.id])+'</div>':'')+
         '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:4px;">'+
         (pcCanEditEntry(item) ?
         // Small round icon-only button (visible chip background so it's
