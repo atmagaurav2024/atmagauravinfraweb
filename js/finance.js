@@ -1334,6 +1334,11 @@ async function pcDeleteEntry(id,type){
 // instead — for entries too entangled to safely patch in place.
 var PC_EDITING=null; // {id, type} of the entry currently open for edit
 
+function pcEdAllocs(row){ var a=[]; try{ a=row.project_allocations?(typeof row.project_allocations==='string'?JSON.parse(row.project_allocations):row.project_allocations):[]; }catch(e){} return Array.isArray(a)?a:[]; }
+function pcEdSplitSum(){
+  var s=0; document.querySelectorAll('.pce-ed-alloc').forEach(function(i){ s+=parseFloat(i.value)||0; });
+  var el=document.getElementById('pce-ed-split-total'); if(el) el.textContent=pcFmt(s);
+}
 function pcOpenEditEntry(id,type){
   var row=(type==='in'?PC_IN:PC_EXP).find(function(x){return x.id===id;});
   if(!row){toast('Entry not found','error');return;}
@@ -1347,7 +1352,6 @@ function pcOpenEditEntry(id,type){
     }
   } else {
     var allocs=[]; try{ allocs=row.project_allocations?JSON.parse(row.project_allocations):[]; }catch(e){}
-    if(allocs.length>1){toast('This expense is split across multiple projects and can’t be edited here — delete it and record it again instead.','warning');return;}
     if(row.payout_status==='success'||row.payout_status==='processing'){toast('This expense’s UPI payout is already '+(row.payout_status==='success'?'completed':'in progress')+' — it can’t be edited here.','warning');return;}
   }
 
@@ -1374,7 +1378,11 @@ function pcOpenEditEntry(id,type){
         PC_EMPS.map(function(e){return '<option value="'+e.empId+'"'+(e.empId===row.emp_id?' selected':'')+'>'+e.name+'</option>';}).join('')+'</select>'+
       '<label class="flbl">Category *</label><select class="fsel" id="pce-ed-cat"><option value="">Select...</option>'+
         pcCats().map(function(c){return '<option value="'+esc(c)+'"'+(c===row.category?' selected':'')+'>'+c+'</option>';}).join('')+'<option disabled>──────────</option><option value="__cat_edit__" data-type="pettycash">&#9998; Add / Edit list…</option></select>'+
-      '<label class="flbl">Amount (₹) *</label><input class="finp" id="pce-ed-amount" type="number" value="'+(row.amount||'')+'">'+
+      (pcEdAllocs(row).length>1
+        ? '<label class="flbl">Split across projects (₹) *</label><div style="background:var(--bg);border-radius:10px;padding:8px 10px;margin-bottom:8px;">'+
+            pcEdAllocs(row).map(function(a,i){ return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;"><span style="font-size:12px;font-weight:700;">'+pcProjShort(a.name)+'</span><input class="finp pce-ed-alloc" data-i="'+i+'" type="number" style="margin:0;width:120px;text-align:right;" value="'+(parseFloat(a.amount)||0)+'" oninput="pcEdSplitSum()"></div>'; }).join('')+
+            '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:4px;padding-top:4px;font-size:12px;font-weight:900;"><span>Total</span><span id="pce-ed-split-total">'+pcFmt(row.amount)+'</span></div></div>'
+        : '<label class="flbl">Amount (₹) *</label><input class="finp" id="pce-ed-amount" type="number" value="'+(row.amount||'')+'">')+
       '<label class="flbl">Date</label><input class="finp" id="pce-ed-date" type="date" value="'+(row.date||'')+'">'+
       '<label class="flbl">Description *</label><input class="finp" id="pce-ed-desc" value="'+esc(row.description)+'">'+
       '<label class="flbl">Bill/Receipt No</label><input class="finp" id="pce-ed-bill" value="'+esc(row.bill_no)+'">'+
@@ -1394,7 +1402,12 @@ async function pcSaveEditEntry(){
   // window can lapse while the form is sitting open.
   if(!pcCanEditEntry(row)){toast('The 5-minute edit window for this entry has passed','error');return;}
 
-  var emp=gv('pce-ed-emp'), amount=parseFloat(gv('pce-ed-amount'));
+  var splitInputs=ed.type==='exp'?document.querySelectorAll('.pce-ed-alloc'):[];
+  var newAllocs=null;
+  if(splitInputs.length){
+    newAllocs=pcEdAllocs(row).map(function(a,i){ var o=Object.assign({},a); o.amount=Math.round((parseFloat(splitInputs[i].value)||0)*100)/100; return o; });
+  }
+  var emp=gv('pce-ed-emp'), amount=newAllocs?newAllocs.reduce(function(s,a){return s+a.amount;},0):parseFloat(gv('pce-ed-amount'));
   if(!emp){toast('Select employee','warning');return;}
   if(!amount||amount<=0){toast('Enter valid amount','warning');return;}
   var date=gv('pce-ed-date')||row.date;
@@ -1417,6 +1430,7 @@ async function pcSaveEditEntry(){
       if(!desc){toast('Description required','warning');return;}
       updates={emp_id:emp, category:cat, amount:amount, date:date,
         description:desc, bill_no:gv('pce-ed-bill'), remarks:gv('pce-ed-remarks')};
+      if(newAllocs){ updates.project_allocations=JSON.stringify(newAllocs); }
       await sbUpdate('petty_cash_expenses', ed.id, updates);
       voucherType='Payment';
       debitCode=(typeof ACC_PETTY_CAT_CODES!=='undefined'&&ACC_PETTY_CAT_CODES[cat])||'4110';
