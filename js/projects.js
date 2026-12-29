@@ -11067,6 +11067,7 @@ function execRenderPaymentsCore(el, projId){
               '<td style="padding:4px 8px;text-align:right;font-weight:800;color:#2E7D32;">'+inr(p.amount)+'</td>'+
               '<td style="padding:4px 8px;">'+
                 '<button onclick="execPaymentSlip(\''+p.id+'\')" style="font-size:9px;background:#E8F5E9;color:#2E7D32;border:1px solid #C8E6C9;border-radius:3px;padding:2px 6px;cursor:pointer;font-weight:700;">&#11015; Slip</button>'+
+                '<button onclick="execEditPayment(\''+p.id+'\')" style="font-size:9px;background:#E3F2FD;color:#1565C0;border:1px solid #BBDEFB;border-radius:3px;padding:2px 6px;cursor:pointer;font-weight:700;margin-left:3px;">&#9998; Edit</button>'+
                 '<button onclick="execDelPayment(\''+p.id+'\')" style="background:none;border:none;color:#C62828;cursor:pointer;font-size:12px;">&#215;</button>'+
               '</td></tr>';
           }).join('')+
@@ -15412,6 +15413,52 @@ function execPaymentSlip(payId){
     '<div class="noprint" style="text-align:center;margin:20px;"><button onclick="window.print()" style="padding:8px 20px;background:#1B5E20;color:white;border:none;border-radius:6px;font-size:13px;cursor:pointer;">⤓ Print / Save PDF</button></div>'+
     '</body></html>';
   openPDF(html);
+}
+
+function execEditPayment(id){
+  var p=WA_PAYMENTS.find(function(x){return x.id===id;}); if(!p){toast('Payment not found','error');return;}
+  var bill=WA_BILLS.find(function(b){return b.id===p.bill_id;})||{};
+  var isPc=p.payment_mode==='Petty Cash';
+  var modes=['Bank Transfer','Cheque','Cash','UPI'].concat(isPc?['Petty Cash']:[]);
+  var esc2=function(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');};
+  document.getElementById('exec-sheet-body').innerHTML=
+    '<div style="font-size:15px;font-weight:800;margin-bottom:4px;">Edit Payment</div>'+
+    '<div style="font-size:12px;color:var(--text3);margin-bottom:12px;">'+esc2(p.party_name||'')+' \u00b7 '+esc2(bill.bill_ref||'Bill #'+(bill.bill_number||'?'))+'</div>'+
+    (isPc?'<div style="background:#FFF8E1;border-radius:8px;padding:8px 10px;font-size:11px;margin-bottom:10px;">This payment is linked to a petty cash expense, so amount and mode are locked. To change them, delete this payment (the expense is unlinked) and record it again.</div>':'')+
+    '<label class="flbl">Date</label><input id="pe-date" class="finp" type="date" value="'+esc2(String(p.payment_date||'').slice(0,10))+'">'+
+    '<label class="flbl">Amount (\u20b9)</label><input id="pe-amt" class="finp" type="number" value="'+esc2(p.amount)+'"'+(isPc?' disabled':'')+'>'+
+    '<label class="flbl">Payment Mode</label><select id="pe-mode" class="fsel"'+(isPc?' disabled':'')+'>'+modes.map(function(m){return '<option'+(m===p.payment_mode?' selected':'')+'>'+m+'</option>';}).join('')+'</select>'+
+    '<label class="flbl">Reference / UTR</label><input id="pe-ref" class="finp" value="'+esc2(p.reference)+'">'+
+    '<label class="flbl">Remarks</label><input id="pe-rem" class="finp" value="'+esc2(p.remarks)+'">';
+  var sf=document.getElementById('exec-sheet-foot'); sf.innerHTML='';
+  var cb=document.createElement('button');cb.className='btn btn-outline';cb.textContent='Cancel';cb.onclick=function(){closeSheet('ov-exec','sh-exec');};
+  var sb=document.createElement('button');sb.className='btn btn-green';sb.textContent='Save changes';sb.onclick=function(){execSaveEditPayment(id);};
+  sf.appendChild(cb);sf.appendChild(sb);
+  openSheet('ov-exec','sh-exec');
+}
+async function execSaveEditPayment(id){
+  var p=WA_PAYMENTS.find(function(x){return x.id===id;}); if(!p) return;
+  var gv2=function(i){return (document.getElementById(i)||{value:''}).value.trim();};
+  var date=gv2('pe-date'), amt=parseFloat(gv2('pe-amt')), mode=gv2('pe-mode')||p.payment_mode;
+  if(!date){toast('Enter the date','warning');return;}
+  if(!(amt>0)){toast('Enter a valid amount','warning');return;}
+  var upd={payment_date:date,amount:amt,payment_mode:mode,reference:gv2('pe-ref'),remarks:gv2('pe-rem')};
+  try{ await sbUpdate('work_payments',id,upd); }catch(e){ toast('Could not save: '+e.message,'error'); return; }
+  var money=(p.payment_mode!=='Petty Cash')&&(String(p.payment_date).slice(0,10)!==date||parseFloat(p.amount)!==amt||p.payment_mode!==mode);
+  Object.assign(p,upd);
+  // Re-post the accounting entry so Bank/Cash statements follow the edit
+  if(money&&typeof accAutoPost==='function'){
+    try{
+      if(typeof accCleanupVouchersForSource==='function') await accCleanupVouchersForSource(id);
+      await accAutoPost({type:'Payment', date:date, partyName:p.party_name,
+        debitCode:'2001', creditCode:(mode==='Cash'?'1001':'1002'), amount:amt,
+        narration:'Payment against Work Bill'+(upd.reference?' (Ref: '+upd.reference+')':''),
+        sourceType:'work_payment', sourceId:id});
+    }catch(e){ toast('Payment saved, but updating accounts failed: '+e.message,'warning'); }
+  }
+  toast('Payment updated','success');
+  closeSheet('ov-exec','sh-exec');
+  execRenderSubTab();
 }
 
 async function execDelPayment(id){
