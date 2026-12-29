@@ -1335,9 +1335,64 @@ async function pcDeleteEntry(id,type){
 var PC_EDITING=null; // {id, type} of the entry currently open for edit
 
 function pcEdAllocs(row){ var a=[]; try{ a=row.project_allocations?(typeof row.project_allocations==='string'?JSON.parse(row.project_allocations):row.project_allocations):[]; }catch(e){} return Array.isArray(a)?a:[]; }
-function pcEdSplitSum(){
-  var s=0; document.querySelectorAll('.pce-ed-alloc').forEach(function(i){ s+=parseFloat(i.value)||0; });
+var PC_ED_CUSTOM={};
+function pcEdProjectsHtml(row){
+  var cur=pcEdAllocs(row), curIds={}; PC_ED_CUSTOM={};
+  cur.forEach(function(a){ curIds[a.id]=1; PC_ED_CUSTOM[a.id]=parseFloat(a.amount)||0; });
+  if(!cur.length){ // older entries: fall back to project_ids / name
+    var ids=[]; try{ids=row.project_ids?JSON.parse(row.project_ids):[];}catch(e){}
+    ids.forEach(function(id){curIds[id]=1;});
+  }
+  var method=(row.distribution_method==='contract')?'contract':(cur.length>1?'custom':'equal');
+  var lab=function(id,name,contract,office){
+    return '<label style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--border);font-size:12.5px;font-weight:'+(office?800:600)+';cursor:pointer;">'+
+      '<input type="checkbox" class="pce-ed-chk" value="'+id+'" data-name="'+String(name||'').replace(/"/g,'&quot;')+'" data-contract="'+contract+'"'+(curIds[id]?' checked':'')+' style="width:16px;height:16px;" onchange="pcEdUpdateAlloc()">'+(office?'&#127970; Office':(name||'Unnamed'))+'</label>';
+  };
+  var list=lab('office','Office',0,true)+entryProjects(PC_PROJS).map(function(p){ return lab(p.id,p.short_name||p.name,parseFloat(p.contract_value)||0,false); }).join('');
+  var rd=function(v,l){ return '<label style="flex:1;display:flex;align-items:center;gap:5px;background:var(--bg);border:1.5px solid var(--border);border-radius:8px;padding:7px 8px;font-size:11px;font-weight:700;cursor:pointer;"><input type="radio" name="pce-ed-dist" value="'+v+'"'+(method===v?' checked':'')+' onchange="pcEdUpdateAlloc()">'+l+'</label>'; };
+  return '<label class="flbl">Project(s) *</label>'+
+    '<div style="max-height:180px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:6px 10px;margin-bottom:10px;">'+list+'</div>'+
+    '<div id="pce-ed-dist-wrap" style="display:none;margin-bottom:10px;"><label class="flbl">Distribute Expense Across Projects</label>'+
+      '<div style="display:flex;gap:6px;margin-bottom:8px;">'+rd('equal','Equal')+rd('contract','Contract ratio')+rd('custom','Custom amounts')+'</div>'+
+      '<div id="pce-ed-alloc-box" style="background:var(--bg);border-radius:8px;padding:8px 10px;font-size:11px;"></div></div>';
+}
+function pcEdCompute(){
+  var amtEl=document.getElementById('pce-ed-amount');
+  var amount=parseFloat(amtEl&&amtEl.value)||0;
+  var method=(document.querySelector('input[name="pce-ed-dist"]:checked')||{value:'equal'}).value;
+  var chosen=Array.prototype.slice.call(document.querySelectorAll('.pce-ed-chk:checked')).map(function(c){ return {id:c.value,name:c.getAttribute('data-name'),contract:parseFloat(c.getAttribute('data-contract'))||0}; });
+  if(!chosen.length) return {allocs:[],method:'equal'};
+  if(chosen.length===1) return {allocs:[{id:chosen[0].id,name:chosen[0].name,amount:amount}],method:'equal'};
+  if(method==='custom') return {allocs:chosen.map(function(p){return {id:p.id,name:p.name,amount:Math.round((parseFloat(PC_ED_CUSTOM[p.id])||0)*100)/100};}),method:'custom'};
+  if(method==='contract'){
+    var tc=chosen.reduce(function(s,p){return s+p.contract;},0);
+    if(tc>0) return {allocs:chosen.map(function(p){return {id:p.id,name:p.name,amount:Math.round(amount*(p.contract/tc)*100)/100};}),method:'contract'};
+  }
+  var share=Math.round((amount/chosen.length)*100)/100;
+  return {allocs:chosen.map(function(p){return {id:p.id,name:p.name,amount:share};}),method:'equal'};
+}
+function pcEdUpdateAlloc(){
+  var wrap=document.getElementById('pce-ed-dist-wrap'), box=document.getElementById('pce-ed-alloc-box'), amtEl=document.getElementById('pce-ed-amount');
+  if(!wrap||!box) return;
+  var n=document.querySelectorAll('.pce-ed-chk:checked').length;
+  wrap.style.display=n>1?'block':'none';
+  var method=(document.querySelector('input[name="pce-ed-dist"]:checked')||{value:'equal'}).value;
+  var custom=(n>1&&method==='custom');
+  if(amtEl) amtEl.readOnly=custom;
+  var r=pcEdCompute();
+  if(custom){
+    box.innerHTML=r.allocs.map(function(a){ return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;"><span style="font-weight:700;">'+pcProjShort(a.name)+'</span><input class="finp" type="number" style="margin:0;width:120px;text-align:right;" value="'+a.amount+'" oninput="PC_ED_CUSTOM[\''+a.id+'\']=parseFloat(this.value)||0;pcEdCustomSum()"></div>'; }).join('')+
+      '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:4px;padding-top:4px;font-weight:900;"><span>Total</span><span id="pce-ed-split-total"></span></div>';
+    r.allocs.forEach(function(a){ PC_ED_CUSTOM[a.id]=a.amount; });
+    pcEdCustomSum();
+  } else {
+    box.innerHTML=r.allocs.map(function(a){ return '<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>'+pcProjShort(a.name)+'</span><span style="font-weight:800;color:#4A148C;">'+pcFmt(a.amount)+'</span></div>'; }).join('');
+  }
+}
+function pcEdCustomSum(){
+  var s=0; Object.keys(PC_ED_CUSTOM).forEach(function(k){ if(document.querySelector('.pce-ed-chk[value="'+k+'"]:checked')) s+=parseFloat(PC_ED_CUSTOM[k])||0; });
   var el=document.getElementById('pce-ed-split-total'); if(el) el.textContent=pcFmt(s);
+  var amtEl=document.getElementById('pce-ed-amount'); if(amtEl) amtEl.value=Math.round(s*100)/100;
 }
 function pcOpenEditEntry(id,type){
   var row=(type==='in'?PC_IN:PC_EXP).find(function(x){return x.id===id;});
@@ -1378,16 +1433,14 @@ function pcOpenEditEntry(id,type){
         PC_EMPS.map(function(e){return '<option value="'+e.empId+'"'+(e.empId===row.emp_id?' selected':'')+'>'+e.name+'</option>';}).join('')+'</select>'+
       '<label class="flbl">Category *</label><select class="fsel" id="pce-ed-cat"><option value="">Select...</option>'+
         pcCats().map(function(c){return '<option value="'+esc(c)+'"'+(c===row.category?' selected':'')+'>'+c+'</option>';}).join('')+'<option disabled>──────────</option><option value="__cat_edit__" data-type="pettycash">&#9998; Add / Edit list…</option></select>'+
-      (pcEdAllocs(row).length>1
-        ? '<label class="flbl">Split across projects (₹) *</label><div style="background:var(--bg);border-radius:10px;padding:8px 10px;margin-bottom:8px;">'+
-            pcEdAllocs(row).map(function(a,i){ return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;"><span style="font-size:12px;font-weight:700;">'+pcProjShort(a.name)+'</span><input class="finp pce-ed-alloc" data-i="'+i+'" type="number" style="margin:0;width:120px;text-align:right;" value="'+(parseFloat(a.amount)||0)+'" oninput="pcEdSplitSum()"></div>'; }).join('')+
-            '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:4px;padding-top:4px;font-size:12px;font-weight:900;"><span>Total</span><span id="pce-ed-split-total">'+pcFmt(row.amount)+'</span></div></div>'
-        : '<label class="flbl">Amount (₹) *</label><input class="finp" id="pce-ed-amount" type="number" value="'+(row.amount||'')+'">')+
+      '<label class="flbl">Amount (₹) *</label><input class="finp" id="pce-ed-amount" type="number" value="'+(row.amount||'')+'" oninput="pcEdUpdateAlloc()">'+
+      pcEdProjectsHtml(row)+
       '<label class="flbl">Date</label><input class="finp" id="pce-ed-date" type="date" value="'+(row.date||'')+'">'+
       '<label class="flbl">Description *</label><input class="finp" id="pce-ed-desc" value="'+esc(row.description)+'">'+
       '<label class="flbl">Bill/Receipt No</label><input class="finp" id="pce-ed-bill" value="'+esc(row.bill_no)+'">'+
       '<label class="flbl">Remarks</label><input class="finp" id="pce-ed-remarks" value="'+esc(row.remarks)+'">'+
-      '<div style="font-size:10.5px;color:var(--text3);margin-top:2px;">Project and payment method aren’t editable here — delete and re-enter if those need to change.</div>';
+      '<div style="font-size:10.5px;color:var(--text3);margin-top:2px;">Payment method isn’t editable here.</div>';
+    setTimeout(pcEdUpdateAlloc,0);
   }
   document.getElementById('pc-sheet-foot').innerHTML=
     '<button class="btn btn-outline" onclick="closeSheet(\'ov-pc\',\'sh-pc\')">Cancel</button>'+
@@ -1402,12 +1455,12 @@ async function pcSaveEditEntry(){
   // window can lapse while the form is sitting open.
   if(!pcCanEditEntry(row)){toast('The 5-minute edit window for this entry has passed','error');return;}
 
-  var splitInputs=ed.type==='exp'?document.querySelectorAll('.pce-ed-alloc'):[];
-  var newAllocs=null;
-  if(splitInputs.length){
-    newAllocs=pcEdAllocs(row).map(function(a,i){ var o=Object.assign({},a); o.amount=Math.round((parseFloat(splitInputs[i].value)||0)*100)/100; return o; });
+  var newAlloc=null;
+  if(ed.type==='exp'){
+    newAlloc=pcEdCompute();
+    if(!newAlloc.allocs.length){toast('Select at least one project','warning');return;}
   }
-  var emp=gv('pce-ed-emp'), amount=newAllocs?newAllocs.reduce(function(s,a){return s+a.amount;},0):parseFloat(gv('pce-ed-amount'));
+  var emp=gv('pce-ed-emp'), amount=newAlloc&&newAlloc.method==='custom'?newAlloc.allocs.reduce(function(s,a){return s+a.amount;},0):parseFloat(gv('pce-ed-amount'));
   if(!emp){toast('Select employee','warning');return;}
   if(!amount||amount<=0){toast('Enter valid amount','warning');return;}
   var date=gv('pce-ed-date')||row.date;
@@ -1430,7 +1483,10 @@ async function pcSaveEditEntry(){
       if(!desc){toast('Description required','warning');return;}
       updates={emp_id:emp, category:cat, amount:amount, date:date,
         description:desc, bill_no:gv('pce-ed-bill'), remarks:gv('pce-ed-remarks')};
-      if(newAllocs){ updates.project_allocations=JSON.stringify(newAllocs); }
+      updates.project=newAlloc.allocs.map(function(p){return p.name;}).join(', ');
+      updates.project_ids=JSON.stringify(newAlloc.allocs.map(function(p){return p.id;}));
+      updates.project_allocations=JSON.stringify(newAlloc.allocs);
+      updates.distribution_method=newAlloc.allocs.length>1?(newAlloc.method==='custom'?'equal':newAlloc.method):null;
       await sbUpdate('petty_cash_expenses', ed.id, updates);
       voucherType='Payment';
       debitCode=(typeof ACC_PETTY_CAT_CODES!=='undefined'&&ACC_PETTY_CAT_CODES[cat])||'4110';
