@@ -4127,6 +4127,10 @@ function collapseRail(){
       tip.style.cssText='position:fixed;z-index:2000;pointer-events:none;background:#0D2137;color:#fff;font:800 12px Nunito,sans-serif;padding:6px 11px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.15);';
       document.body.appendChild(tip);
     }
+    var dk=document.body.classList.contains('dash-dark');   // opposite of the page so it always stands out
+    tip.style.background=dk?'#F1F5F9':'#0D2137';
+    tip.style.color=dk?'#0D2137':'#FFFFFF';
+    tip.style.borderColor=dk?'rgba(255,255,255,.6)':'rgba(255,255,255,.15)';
     var r=it.getBoundingClientRect();
     tip.textContent=txt; tip.style.display='block';
     tip.style.left=(r.right+8)+'px';
@@ -29883,8 +29887,8 @@ function annDownloadPDF(){
 
 
 </script>
-<script src="js/registry.js?v=20261104m"></script>
-<script src="js/employee.js?v=20261104m"></script>
-<script src="js/projects.js?v=20261104m"></script>
-<script src="js/finance.js?v=20261104m"></script>
+<script src="js/registry.js?v=20261104n"></script>
+<script src="js/employee.js?v=20261104n"></script>
+<script src="js/projects.js?v=20261104n"></script>
+<script src="js/finance.js?v=20261104n"></script>
 </html>
