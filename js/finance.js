@@ -1378,9 +1378,9 @@ function pcEdUpdateAlloc(from){
   wrap.style.display=n>1?'block':'none';
   var method=(document.querySelector('input[name="pce-ed-dist"]:checked')||{value:'equal'}).value;
   var custom=(n>1&&method==='custom');
-  if(amtEl) amtEl.readOnly=custom;
-  if(custom && from==='chk'){
-    // Ticking/unticking a project must not change the total: re-share the same total equally among the ticked projects
+  if(amtEl) amtEl.readOnly=false;
+  if(custom && (from==='chk'||from==='amt')){
+    // Ticking/unticking a project, or typing a new total, re-shares that total equally among the ticked projects (custom amounts can then be tweaked)
     var total=parseFloat(amtEl&&amtEl.value)||0;
     var ids=Array.prototype.slice.call(document.querySelectorAll('.pce-ed-chk:checked')).map(function(c){return c.value;});
     var share=Math.floor(total/ids.length*100)/100, used=0;
@@ -1391,15 +1391,15 @@ function pcEdUpdateAlloc(from){
     box.innerHTML=r.allocs.map(function(a){ return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 0;"><span style="font-weight:700;">'+pcProjShort(a.name)+'</span><input class="finp" type="number" style="margin:0;width:120px;text-align:right;" value="'+a.amount+'" oninput="PC_ED_CUSTOM[\''+a.id+'\']=parseFloat(this.value)||0;pcEdCustomSum()"></div>'; }).join('')+
       '<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:4px;padding-top:4px;font-weight:900;"><span>Total</span><span id="pce-ed-split-total"></span></div>';
     r.allocs.forEach(function(a){ PC_ED_CUSTOM[a.id]=a.amount; });
-    pcEdCustomSum();
+    pcEdCustomSum(from==='amt'||from==='chk');
   } else {
     box.innerHTML=r.allocs.map(function(a){ return '<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>'+pcProjShort(a.name)+'</span><span style="font-weight:800;color:#4A148C;">'+pcFmt(a.amount)+'</span></div>'; }).join('');
   }
 }
-function pcEdCustomSum(){
+function pcEdCustomSum(keepAmt){
   var s=0; Object.keys(PC_ED_CUSTOM).forEach(function(k){ if(document.querySelector('.pce-ed-chk[value="'+k+'"]:checked')) s+=parseFloat(PC_ED_CUSTOM[k])||0; });
   var el=document.getElementById('pce-ed-split-total'); if(el) el.textContent=pcFmt(s);
-  var amtEl=document.getElementById('pce-ed-amount'); if(amtEl) amtEl.value=Math.round(s*100)/100;
+  var amtEl=document.getElementById('pce-ed-amount'); if(amtEl&&!keepAmt) amtEl.value=Math.round(s*100)/100;
 }
 function pcOpenEditEntry(id,type){
   var row=(type==='in'?PC_IN:PC_EXP).find(function(x){return x.id===id;});
@@ -1440,7 +1440,7 @@ function pcOpenEditEntry(id,type){
         PC_EMPS.map(function(e){return '<option value="'+e.empId+'"'+(e.empId===row.emp_id?' selected':'')+'>'+e.name+'</option>';}).join('')+'</select>'+
       '<label class="flbl">Category *</label><select class="fsel" id="pce-ed-cat"><option value="">Select...</option>'+
         pcCats().map(function(c){return '<option value="'+esc(c)+'"'+(c===row.category?' selected':'')+'>'+c+'</option>';}).join('')+'<option disabled>──────────</option><option value="__cat_edit__" data-type="pettycash">&#9998; Add / Edit list…</option></select>'+
-      '<label class="flbl">Amount (₹) *</label><input class="finp" id="pce-ed-amount" type="number" value="'+(row.amount||'')+'" oninput="pcEdUpdateAlloc()">'+
+      '<label class="flbl">Amount (₹) *</label><input class="finp" id="pce-ed-amount" type="number" value="'+(row.amount||'')+'" oninput="pcEdUpdateAlloc(\'amt\')">'+
       pcEdProjectsHtml(row)+
       '<label class="flbl">Date</label><input class="finp" id="pce-ed-date" type="date" value="'+(row.date||'')+'">'+
       '<label class="flbl">Description *</label><input class="finp" id="pce-ed-desc" value="'+esc(row.description)+'">'+
