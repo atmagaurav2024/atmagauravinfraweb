@@ -10958,10 +10958,11 @@ function execRenderPaymentsCore(el, projId){
   function fmtD(d){if(!d)return '\u2014';var p=d.split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d;}
 
   // If core data not loaded yet, load it first then re-render this tab
-  if(!WA_ALLOT.length&&projId){
+  if(!WA_ALLOT.length&&projId&&window._payLoadTried!==projId){
+    window._payLoadTried=projId;   // a project with no allotments must not reload forever
     el.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);">&#9203; Loading payments...</div>';
     execLoadItems(true).then(function(){   // silent=true: don't overwrite exec-content
-      if(WA_SUBTAB==='payments') execRenderPayments();
+      if(WA_SUBTAB==='payments'||BILL_SUBTAB==='payments') execRenderPaymentsCore(el,projId);
     }).catch(function(){
       el.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);">Error loading. Please try again.</div>';
     });
@@ -10998,7 +10999,7 @@ function execRenderPaymentsCore(el, projId){
 
   var keys=Object.keys(partyGroups);
   if(!keys.length){
-    el.innerHTML='<div style="text-align:center;padding:60px 20px;color:var(--text3);">No payment records found for this project.</div>';
+    el.innerHTML='<div style="padding:12px;"><div style="text-align:right;margin-bottom:12px;">'+execPayAnyBtn()+'</div><div style="text-align:center;padding:50px 20px;color:var(--text3);">No payment records found for this project.<br><span style="font-size:11px;">No work order needed \u2014 use <b>Pay a Party</b> to pay anyone you allotted work to verbally.</span></div></div>';
     return;
   }
 
@@ -11126,7 +11127,7 @@ function execRenderPaymentsCore(el, projId){
   }).join('');
 
   el.innerHTML='<div style="padding:12px;">'+
-    '<div style="font-size:13px;font-weight:800;margin-bottom:12px;">&#128176; Payments Summary</div>'+
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap;"><div style="font-size:13px;font-weight:800;">&#128176; Payments Summary</div>'+execPayAnyBtn()+'</div>'+
     html+
   '</div>';
 }
@@ -14716,6 +14717,31 @@ function execDownloadBillPDF(billId){
   openPDF(html);
 }
 
+
+// ── Pay a party directly (verbal allotment — no BOQ / work order / bill needed) ──
+function execPayAnyBtn(){
+  return '<button onclick="execPayAnyOpen()" style="background:#1565C0;color:white;border:none;border-radius:8px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;">&#10133; Pay a Party</button>';
+}
+async function execPayAnyOpen(){
+  if(!PROJ_MOD_SEL_ID){toast('Select a project first','warning');return;}
+  await partyTypesLoad();
+  document.getElementById('exec-sheet-title').textContent='Pay a Party';
+  document.getElementById('exec-sheet-body').innerHTML=
+    '<div style="background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:11.5px;color:var(--text2);">Use this when you allotted the work verbally. Pick an existing party or add a new one, then record the payment. It is saved as an advance to that party for this project, and can be adjusted against a bill later if you generate one.</div>'+
+    '<label class="flbl">Party Type *</label><select id="wa-party-type" class="fsel" onchange="waLoadPartyNames(this.value)">'+partyTypeOptsHtml()+'</select>'+
+    '<label class="flbl">Party Name *</label><select id="wa-party-name" class="fsel"><option value="">\u2014 Select type first \u2014</option></select>';
+  var sf=document.getElementById('exec-sheet-foot'); sf.innerHTML='';
+  var cb=document.createElement('button'); cb.className='btn btn-outline'; cb.textContent='Cancel'; cb.onclick=function(){closeSheet('ov-exec','sh-exec');};
+  var nb=document.createElement('button'); nb.className='btn btn-navy'; nb.textContent='Next \u2192 Enter payment';
+  nb.onclick=function(){
+    var ty=(document.getElementById('wa-party-type')||{}).value, nm=(document.getElementById('wa-party-name')||{}).value;
+    if(!ty||ty==='__new_ptype__'){toast('Select party type','warning');return;}
+    if(!nm||nm==='__new_party__'){toast('Select the party (or add a new one)','warning');return;}
+    execOpenAdvance(ty+'::'+nm,PROJ_MOD_SEL_ID);
+  };
+  sf.appendChild(cb); sf.appendChild(nb);
+  openSheet('ov-exec','sh-exec');
+}
 
 async function execOpenAdvance(partyKey,projId){
   var parts=partyKey.split('::');
