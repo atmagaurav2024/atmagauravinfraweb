@@ -3,6 +3,8 @@
 // ═══════════════════════════════════════════
 
 // ── PETTY CASH ────────────────────────────────────────────
+var PC_LIMIT=50;
+function pcShowMore(n){ PC_LIMIT=n?PC_LIMIT+n:100000; pcRenderList(); }
 var PC_IN=[], PC_EXP=[], PC_EMPS=[], PC_PROJS=[], PC_ACTIVE=null, PC_CAT='all';
 var PC_SITE_TAB='all';
 // Date-range filter — 'all'|'today'|'week'|'month'|'year'|'custom'.
@@ -89,8 +91,8 @@ async function initPettyCash(){
       if(typeof loadCategories==='function' && !(typeof CAT_DATA!=='undefined' && CAT_DATA && CAT_DATA.pettycash && CAT_DATA.pettycash.length)) await loadCategories();
     }catch(e){ console.warn('categories not loaded',e); }
     var[cashIn,expenses,emps,projs]=await Promise.all([
-      sbFetch('petty_cash_in',{select:'*',order:'created_at.desc'}),
-      sbFetch('petty_cash_expenses',{select:'*',order:'date.desc'}),
+      sbFetchAll('petty_cash_in',{select:'*',order:'created_at.desc'}),
+      sbFetchAll('petty_cash_expenses',{select:'*',order:'date.desc'}),
       sbFetch('employees',{select:'id,emp_id,first_name,last_name,department',filter:'status=eq.active',order:'first_name.asc'}),
       sbFetch('projects',{select:'id,name,short_name,contract_value',order:'name.asc'}),
     ]);
@@ -693,7 +695,8 @@ function pcRenderList(){
     return ds>=pcDateRange[0] && ds<=pcDateRange[1];
   });
   if(!list.length){cont.innerHTML='<div style="text-align:center;padding:30px;color:var(--text3);">No records'+(pcDateRange?' for this period':'')+'.</div>';return;}
-  cont.innerHTML=list.slice(0,50).map(function(item){
+  var pcTotalN=list.length;
+  cont.innerHTML='<div style="font-size:11.5px;font-weight:800;color:var(--text2);margin:0 2px 8px;">&#128196; '+pcTotalN+' recorded entr'+(pcTotalN===1?'y':'ies')+(pcDateRange?' in this period':'')+(pcTotalN>PC_LIMIT?' \u00b7 showing latest '+PC_LIMIT:' \u00b7 showing all')+'</div>'+list.slice(0,PC_LIMIT).map(function(item){
     var isIn=item._type==='in'||tab==='cash-in';
     var col=isIn?'#2E7D32':'#C62828';
     // The title line shows the category (expenses always have one) or a
@@ -739,7 +742,7 @@ function pcRenderList(){
         '</div>'+
       '</div>'+
     '</div>';
-  }).join('');
+  }).join('')+(pcTotalN>PC_LIMIT?'<div style="display:flex;gap:8px;justify-content:center;margin:6px 0 14px;"><button class="btn btn-outline" onclick="pcShowMore(100)">Show 100 more</button><button class="btn btn-outline" onclick="pcShowMore(0)">Show all '+pcTotalN+'</button></div>':'');
 }
 
 function pcToggleSrcEmp(){

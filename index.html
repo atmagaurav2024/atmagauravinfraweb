@@ -7121,6 +7121,22 @@ async function sbFetch(table, options={}){
   return res.json();
 }
 
+// Pages through a table (server returns max 1000 rows per request) so long histories aren't cut off.
+async function sbFetchAll(table, options){
+  options=options||{};
+  var out=[], page=1000, off=0;
+  while(true){
+    var o=Object.assign({},options);
+    o.filter=(options.filter?options.filter+'&':'')+'limit='+page+'&offset='+off;
+    var rows=await sbFetch(table,o);
+    if(!Array.isArray(rows)) return rows;
+    out=out.concat(rows);
+    if(rows.length<page||off>200000) break;
+    off+=page;
+  }
+  return out;
+}
+
 // Pre-login branding is now the Rydax platform itself, not any specific
 // tenant's name — before login, the app doesn't yet know which company
 // a visitor belongs to (that's what the Company Code field on the login
@@ -29844,8 +29860,8 @@ function annDownloadPDF(){
 
 
 </script>
-<script src="js/registry.js?v=20261104i"></script>
-<script src="js/employee.js?v=20261104i"></script>
-<script src="js/projects.js?v=20261104i"></script>
-<script src="js/finance.js?v=20261104i"></script>
+<script src="js/registry.js?v=20261104j"></script>
+<script src="js/employee.js?v=20261104j"></script>
+<script src="js/projects.js?v=20261104j"></script>
+<script src="js/finance.js?v=20261104j"></script>
 </html>
