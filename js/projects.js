@@ -6238,6 +6238,22 @@ function gstCodeFromState(s){
   if(GST_STATE_ALIASES[k]) return GST_STATE_ALIASES[k];
   return Object.keys(GST_STATES).find(function(c){return GST_STATES[c].toLowerCase().replace(/[^a-z]/g,'')===k;})||'';
 }
+// Same state as the company's GST registration -> CGST+SGST, any other -> IGST.
+// '' when either state is unknown.
+function gstKind(otherCode){
+  var c=gstCodeFromGstin((COMPANY_DATA||{}).gstin);
+  return c&&otherCode?(c===otherCode?'CGST+SGST':'IGST'):'';
+}
+function gstKindClient(proj){ proj=proj||{}; return gstKind(gstCodeFromState(proj.client_state)||gstCodeFromGstin(proj.client_gstin)); }
+// Vendor / subcontractor, by the GSTIN in the registry (needs partyInfoEnsure first)
+function gstKindParty(name){ return gstKind(gstCodeFromGstin((PARTY_INFO[String(name||'').trim().toLowerCase()]||{}).gst)); }
+// [{label,pct,amount}] for one GST amount; one plain "GST" line if the kind is unknown
+function gstSplit(kind,pct,amount){
+  pct=parseFloat(pct)||0; amount=parseFloat(amount)||0;
+  if(kind!=='CGST+SGST') return [{label:kind||'GST',pct:pct,amount:amount}];
+  var h=Math.round(amount*50)/100;
+  return [{label:'CGST',pct:pct/2,amount:h},{label:'SGST',pct:pct/2,amount:Math.round((amount-h)*100)/100}];
+}
 
 function execGenerateSalesBillInvoice(billId,mode,civilHsn,civilDesc){
   var b=WA_SALES_BILLS.find(function(x){return x.id===billId;});
@@ -6274,7 +6290,7 @@ function execGenerateSalesBillInvoice(billId,mode,civilHsn,civilDesc){
   var coState=GST_STATES[coCode]||'';
   var clientState=GST_STATES[clientCode]||proj.client_state||'';
   // If we can't determine either state, default to showing CGST+SGST (most common for local work)
-  var useIGST = !!(coCode && clientCode && coCode!==clientCode);
+  var useIGST = gstKindClient(proj)==='IGST';
 
   // ── Line items (per chosen mode) ──
   var lineRows='', taxableTotal=0;
@@ -8676,7 +8692,9 @@ function execRenderBatchDoc(batchItems, docType, docNumber, fullDocNo, projId, s
       '<tbody>'+rows+
         (gstPct>0
           ? '<tr class="total-row"><td colspan="4" style="text-align:right;">Sub-Total (excl. GST)</td><td style="text-align:right;">'+inrFull(total)+'</td></tr>'+
-            '<tr><td colspan="4" style="text-align:right;font-weight:700;">GST @ '+gstPct+'%</td><td style="text-align:right;font-weight:700;">'+inrFull(gstAmt)+'</td></tr>'+
+            gstSplit(gstKindParty(partyLabel),gstPct,gstAmt).map(function(g){
+              return '<tr><td colspan="4" style="text-align:right;font-weight:700;">'+g.label+' @ '+g.pct+'%</td><td style="text-align:right;font-weight:700;">'+inrFull(g.amount)+'</td></tr>';
+            }).join('')+
             '<tr class="total-row"><td colspan="4" style="text-align:right;">TOTAL (incl. GST)</td><td style="text-align:right;">'+inrFull(grandTotal)+'</td></tr>'
           : (allOpen
               ? '<tr class="total-row"><td colspan="5" style="text-align:left;">Payment will be made at the above rates for the quantity actually executed and measured at site.</td></tr>'
@@ -14415,6 +14433,11 @@ async function execSavePaymentAdv(projId,balAmount){
 function execDownloadBillPDF(billId){
   var b=WA_BILLS.find(function(x){return x.id===billId;});
   if(!b){toast('Bill not found','error');return;}
+  // Company and party GSTINs decide IGST vs CGST+SGST
+  if((!COMPANY_DATA||!COMPANY_DATA.name||!window._partyInfoLoaded) && !window._coRetry){
+    window._coRetry=true;
+    docPrep().catch(function(){}).then(function(){ execDownloadBillPDF(billId); window._coRetry=false; }); return;
+  }
 
   var co=typeof COMPANY_DATA!=='undefined'?COMPANY_DATA:{};
   var projSel=document.getElementById('proj-mod-sel');
@@ -14503,8 +14526,14 @@ function execDownloadBillPDF(billId){
     : '';
 
   // Additions rows
-  var addRows=additions.length
-    ? additions.map(function(a){
+  var billGstKind=gstKindParty(b.party_name);
+  // A plain "GST" head becomes IGST or CGST+SGST; a head already naming one is left alone
+  var addLines=[]; additions.forEach(function(a){
+    if(!a.is_gst||!billGstKind||/[CSI]GST/i.test(a.head||'')){ addLines.push(a); return; }
+    gstSplit(billGstKind,a.pct,a.amount).forEach(function(g){ addLines.push(Object.assign({},a,{head:g.label,pct:g.pct,amount:g.amount})); });
+  });
+  var addRows=addLines.length
+    ? addLines.map(function(a){
         return '<tr><td colspan="4" style="padding:6px 10px;border-bottom:1px solid #EEE;color:#2E7D32;">'+
           a.head+(a.type==='pct'?' ('+a.pct+'%)':'')+
           '</td><td style="padding:6px 10px;border-bottom:1px solid #EEE;text-align:right;color:#2E7D32;font-weight:700;">+'+inr(a.amount)+'</td></tr>';
