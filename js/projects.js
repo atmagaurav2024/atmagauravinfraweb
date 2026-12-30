@@ -12820,15 +12820,6 @@ async function execUpdateAdvance(advId){
   }catch(e){toast('Error: '+e.message,'error');console.error(e);}
 }
 
-async function execDelAdvance(id){
-  if(await advDeleteBlocked('work',id)) return;
-  if(!confirm('Delete this advance payment record?'))return;
-  WA_ADVANCES=WA_ADVANCES.filter(function(a){return a.id!==id;});
-  if(WA_SUBTAB==='orders')execRenderOrders();else execRenderAllotted();
-  try{await sbDelete('work_advances',id);if(typeof accCleanupVouchersForSource==='function')accCleanupVouchersForSource(id);}catch(e){console.error(e);}
-  await pclUnlinkFor(id);
-  toast('Advance deleted','success');
-}
 
 async function execOpenBill(partyKey,projId){
   var parts=partyKey.split('::');
