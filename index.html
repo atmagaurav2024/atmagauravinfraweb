@@ -10961,7 +10961,9 @@ async function lnAutoBookMonthly(){
   var today=new Date();
   var curVouchers={};
   try{
-    var curStart=new Date(today.getFullYear(), today.getMonth(), 1).toISOString().slice(0,10);
+    // Built from local parts: toISOString() is UTC, so in India the 1st became the last day of the
+    // previous month and that month's closed voucher was deleted below as a duplicate.
+    var curStart=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-01';
     var cv=await sbFetch('vouchers',{select:'*',filter:'source_type=eq.'+LN_ACCRUAL_SRC+'&date=gte.'+curStart});
     // The bug above means a still-open month can already carry more than one
     // voucher for the same direction (a fresh one from each day this ran
@@ -15310,7 +15312,7 @@ async function accReconcile(){
     var orphans=[];
     if(!failed.length){
       var live={};
-      [salesBills,salesPayments,workBills,workPayments,pettyIn,pettyExp,otherExp,companyExp,loans,loanTxns,advances]
+      [salesBills,salesPayments,workBills,workPayments,pettyIn,pettyExp,otherExp,companyExp,loans,loanTxns,advances,clientAdvances]
         .forEach(function(a){a.forEach(function(x){live[x.id]=1;});});
       orphans=allVouchers.filter(function(v){ return v.source_type!=='loan_interest_accrual' && v.source_id && !live[v.source_id]; });
     }
@@ -15320,7 +15322,7 @@ async function accReconcile(){
     ACC_RECON={jobs:jobs, groups:groups, orphans:orphans, failed:failed, dupes:dupes, mismatches:mismatchList,
       counts:{'Sales bills':salesBills.length,'Sales payments':salesPayments.length,
         'Purchase bills':workBills.length,'Purchase payments':workPayments.length,
-        'Advances':advances.length,
+        'Advances':advances.length,'Advances received':clientAdvances.length,
         'Petty cash funding':pettyIn.length,'Petty cash expenses':pettyExp.length,
         'Other expenses':otherExp.length,'Company overheads':companyExp.length,
         'Loans':loans.length,'Loan repayments/interest':loanTxns.length}};
@@ -20421,8 +20423,8 @@ function annDownloadPDF(){
 
 
 </script>
-<script src="js/registry.js?v=20261230b"></script>
-<script src="js/employee.js?v=20261230b"></script>
-<script src="js/projects.js?v=20261230b"></script>
-<script src="js/finance.js?v=20261230b"></script>
+<script src="js/registry.js?v=20261230c"></script>
+<script src="js/employee.js?v=20261230c"></script>
+<script src="js/projects.js?v=20261230c"></script>
+<script src="js/finance.js?v=20261230c"></script>
 </html>

@@ -487,9 +487,11 @@ async function loadCategories(){
 function catOptions(type){
   // Ends with an "Add / Edit list" entry so a missing option can be added
   // from inside any form (handled by the document-level listener below).
-  return (CAT_DATA[type]||[]).filter(function(c){return c.active;}).map(function(c){
+  var opts=(CAT_DATA[type]||[]).filter(function(c){return c.active;}).map(function(c){
     return '<option value="'+c.name+'">'+c.icon+' '+c.name+'</option>';
-  }).join('') +
+  }).join('');
+  // With an empty list the browser would preselect "Add / Edit list" and save it as the value
+  return (opts||'<option value="">— Select —</option>') +
   '<option disabled>──────────</option>' +
   '<option value="__cat_edit__" data-type="'+type+'">\u270e Add / Edit list\u2026</option>';
 }
@@ -713,7 +715,11 @@ function openEditForm(type,id){
     var sel=document.getElementById('ef-cat')||document.getElementById('ef-trade')||document.getElementById('ef-skill');
     if(sel&&item){
       var val=item.cat||item.trade||item.skill||'';
-      Array.from(sel.options).forEach(function(o){if(o.value.toLowerCase()===val.toLowerCase())o.selected=true;});
+      if(val==='__cat_edit__') val='';
+      var hit=false;
+      Array.from(sel.options).forEach(function(o){if(o.value.toLowerCase()===val.toLowerCase()){o.selected=true;hit=true;}});
+      // Keep a saved value that is no longer in the list, instead of replacing it on Update
+      if(val&&!hit) sel.insertBefore(new Option(val,val,true,true),sel.firstChild);
     }
   },50);
   document.getElementById('add-title').textContent=title;
@@ -726,7 +732,7 @@ function openEditForm(type,id){
 }
 
 async function saveRegistryRecord(type,id){
-  var gv2=function(i){var el=document.getElementById(i);return el?el.value.trim():null;};
+  var gv2=function(i){var el=document.getElementById(i);var v=el?el.value.trim():null;return v==='__cat_edit__'?'':v;};
   var name=gv2('ef-name');
   if(!name){toast('Name is required','warning');return;}
   var data={};
