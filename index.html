@@ -1798,8 +1798,6 @@ body.dash-dark #app-dashboard .dt-greeting{color:#F1F5F9;}
 <div class="toast-wrap" id="toast-wrap"></div>
 
 
-
-
 <!-- ═══════════ MAIN APP ═══════════ -->
 
 <!-- DASHBOARD -->
@@ -2645,8 +2643,6 @@ body.dash-dark #app-dashboard .dt-greeting{color:#F1F5F9;}
 </div>
 
 
-
-
 <!-- DETAIL SHEET -->
 <div class="sh-overlay" id="ov-det" onclick="closeSheet('ov-det','sh-det')"></div>
 <div class="sheet" id="sh-det">
@@ -2742,30 +2738,6 @@ body.dash-dark #app-dashboard .dt-greeting{color:#F1F5F9;}
 <script>
 // Stubs — real implementations in external JS files
 // Registry stubs (overridden by registry.js after load)
-function filterVendors(c,e){}
-function filterMaterials(c,e){}
-function filterSC(c,e){}
-function filterLabour(c,e){}
-function filterUsers(c,e){}
-function renderVendors(l){}
-function renderMaterials(l){}
-function renderSC(l){}
-function renderLabour(l){}
-function openDetail(t,i){}
-function openEditForm(t,i){}
-function deleteRecord(t,i){}
-function confirmDelete(t,i,n){}
-function searchList(t,q){}
-function openAdd(){}
-function switchPage(p){}
-function rebuildPills(t,c,a,f){}
-function renderCatSection(t,c){}
-function toggleCat(t,i){}
-function deleteCat(t,i){}
-function addCategory(t){}
-function saveNewCat(t){}
-function loadAllData(){}
-function updateAllStats(){}
 var USER_PERMISSIONS={};
 var COMPANY_DATA={};
 async function preloadCompanyData(){try{var r=await sbFetch('company_details',{select:'*',order:'id.asc'});COMPANY_DATA=(Array.isArray(r)&&r.length)?r[0]:{};}catch(e){COMPANY_DATA={};}}
@@ -4010,7 +3982,6 @@ async function loadUserPermissions(){
 }
 function initProjects(){if(typeof projModRenderNav==='function'){projModRenderNav();projModLoadTab();}}
 async function initPettyCash(){var el=document.getElementById('pc-main');if(el)el.innerHTML='<div style="text-align:center;padding:40px;">&#9203; Loading...</div>';try{var r=await Promise.all([sbFetch('petty_cash_in',{select:'*',order:'created_at.desc'}),sbFetch('petty_cash_expenses',{select:'*',order:'date.desc'}),sbFetch('employees',{select:'id,first_name,last_name,emp_id',filter:'status=eq.active',order:'first_name.asc'}),sbFetch('projects',{select:'id,name',order:'name.asc'})]);PC_IN=Array.isArray(r[0])?r[0]:[];PC_EXP=Array.isArray(r[1])?r[1]:[];PC_EMPS=Array.isArray(r[2])?r[2].map(function(e){return{id:e.id,empId:e.emp_id,name:(e.first_name+' '+(e.last_name||'')).trim()};}):[]; PC_PROJS=Array.isArray(r[3])?r[3]:[];if(typeof scopeProjects==='function')PC_PROJS=scopeProjects(PC_PROJS);if(!PC_ACTIVE&&PC_PROJS.length)PC_ACTIVE=PC_PROJS[0];if(document.getElementById('pc-fab'))document.getElementById('pc-fab').style.display='';if(typeof pcRefresh==='function')pcRefresh();}catch(e){console.error(e);}}
-async function initRegistry(){if(typeof loadCategories==='function'){await loadCategories();if(typeof rebuildPills==='function'){rebuildPills('vendor','vendor-cat-pills','var(--teal)',filterVendors);rebuildPills('material','mat-cat-pills','var(--green)',filterMaterials);rebuildPills('sc','sc-cat-pills','var(--purple)',filterSC);rebuildPills('labour','lab-cat-pills','#E65100',filterLabour);}if(typeof loadAllData==='function')loadAllData();}}
 
 // ═══════════════════════════════════════════
 // NAVIGATION
@@ -7407,22 +7378,6 @@ var PROJECTS = [];
 
 
 // ── DATA MAPPERS (DB → App format) ──
-function mapVendor(v){
-  return {id:v.id,vendorId:v.vendor_id,name:v.name||'Unknown',cat:v.category||'',status:v.status||'active',rating:v.rating||0,
-    gst:v.gst||'',contact:v.contact_person||'',phone:v.phone||'',email:v.email||'',address:v.address||'',
-    brands:v.brands||'',payTerms:v.pay_terms||'',leadTime:v.lead_time||'',orders:v.total_orders||0,
-    totalValue:v.total_value||0,materialRates:[],col:catColor(v.category)};
-}
-function mapMaterial(m){
-  return {id:m.id,matId:m.mat_id,name:m.name,cat:m.category||'',code:m.code||'',
-    unit:m.unit,uom:m.uom,spec:m.spec,col:catColor(m.category)};
-}
-function mapSC(s){
-  return {id:s.id,scId:s.sc_id,name:s.name||'Unknown',trade:s.trade||'',rating:s.rating||0,
-    gst:s.gst||'',contact:s.contact_person||'',phone:s.phone||'',email:s.email||'',address:s.address||'',
-    exp:s.experience||'',turnover:s.turnover||'',workers:s.workers||0,speciality:s.speciality||'',
-    pbgAvail:s.pbg_available,emdAvail:s.emd_available,status:s.status||'active',col:'#1565C0'};
-}
 function mapEmployee(e){
   return {id:e.id,empId:e.emp_id,name:((e.first_name||'')+(e.middle_name?' '+e.middle_name:'')+(e.last_name?' '+e.last_name:'')).trim()||'Unknown',
     role:e.role||'viewer',access:e.designation||e.role,dept:e.department||'',
@@ -7438,12 +7393,6 @@ function mapEmployee(e){
     joined:e.date_of_joining||e.created_at,email:'',col:ROLE_COLORS[e.role]||'#37474F',
     photoUrl:e.profile_photo||null,aadharUrl:e.aadhar_doc_url||null,panUrl:e.pan_doc_url||null};
 }
-function catColor(cat){
-  var colors={steel:'#C62828',cement:'#37474F',concrete:'#1565C0',structural:'#C62828',
-    finishing:'#E65100',mep:'#F57F17',road:'#795548',safety:'#F57F17',
-    formwork:'#1565C0',waterproofing:'#6A1B9A',electrical:'#F57F17',plant:'#00838F'};
-  return colors[cat]||'#37474F';
-}
 
 var ROLE_COLORS={admin:'#6A1B9A',pm:'#1565C0',engineer:'#00838F',qhse:'#2E7D32',finance:'#E65100',viewer:'#37474F'};
 var ROLE_IC={admin:'&#128084;',pm:'&#127959;',engineer:'&#9881;&#65039;',qhse:'&#128203;',finance:'&#128178;',viewer:'&#128065;'};
@@ -7452,36 +7401,18 @@ var ROLE_IC={admin:'&#128084;',pm:'&#127959;',engineer:'&#9881;&#65039;',qhse:'&
 var vendorCatFilter='all';
 
 
-
-
 // ── RENDER MATERIALS ──
 var matCatFilter='all';
-
-
 
 
 // ── RENDER SUBCONTRACTORS ──
 var scCatFilter='all';
 
 
-
-
 // ── LABOUR ──────────────────────────────────────────────────────────
 var LABOURERS = [];
 var labCatFilter = 'all';
 
-function mapLabour(l){
-  return {
-    id:l.id, labId:l.lab_id||l.id.slice(0,8).toUpperCase(),
-    name:l.name||'Unknown', skill:l.skill||'', type:l.type||'unskilled',
-    phone:l.phone||'', address:l.address||'',
-    aadhar:l.aadhar||'', idProof:l.id_proof||'',
-    dailyRate:l.daily_rate||0, source:l.source||'direct',
-    contractor:l.contractor||'', project:l.project||'',
-    status:l.status||'active', joined:l.joined||'',
-    bloodGroup:l.blood_group||'', remarks:l.remarks||''
-  };
-}
 
 async function loadLabour(){
   var el = document.getElementById('labour-list');
@@ -7496,9 +7427,6 @@ async function loadLabour(){
     console.error(e);
   }
 }
-
-
-
 
 
 function openAddLabour(){
@@ -7571,32 +7499,6 @@ function buildLabourForm(l){
 }
 
 
-async function saveLabour(editId){
-  var name = gv('e-labname');
-  if(!name){toast('Name is required','warning');return;}
-  var data = {
-    name:name, skill:gv('e-labskill'), type:gv('e-labtype'),
-    phone:gv('e-labphone'), daily_rate:parseFloat(gv('e-labrate'))||0,
-    source:gv('e-labsource'), contractor:gv('e-labcontractor'),
-    aadhar:gv('e-labaadhar'), blood_group:gv('e-labblood'),
-    joined:gv('e-labjoined')||null, status:gv('e-labstatus'),
-    project:gv('e-labproject'), address:gv('e-labaddress'), remarks:gv('e-labremarks')
-  };
-  try{
-    if(editId){
-      await sbUpdate('labourers',editId,data);
-      var idx=LABOURERS.findIndex(function(l){return l.id===editId;});
-      if(idx>-1) LABOURERS[idx]=mapLabour(Object.assign({id:editId},data));
-      toast('Labourer updated!','success');
-    } else {
-      var res=await sbInsert('labourers',data);
-      if(res&&res[0]) LABOURERS.unshift(mapLabour(res[0]));
-      toast('Labourer added!','success');
-    }
-    closeSheet('ov-add','sh-add');
-    switchPage('labour');
-  }catch(e){toast('Error: '+e.message,'error');console.error(e);}
-}
 
 async function deleteLabour(id){
   var lb=(LABOURERS||[]).find(function(l){return l.id===id;})||{};
@@ -7615,40 +7517,6 @@ async function deleteLabour(id){
 
 // ── RENDER USERS ──
 var userRoleFilter='all';
-function renderUsers(list){
-  list=list||USERS;
-  var section=document.getElementById('sc-in-users-section');
-  if(userRoleFilter==='subcontractor'){
-    document.getElementById('user-list').innerHTML='';
-    if(section)section.style.display='';
-    renderSCInUsers(true);
-    return;
-  }
-  if(userRoleFilter!=='all') list=list.filter(function(u){return u.role===userRoleFilter;});
-  var stBadge={active:'b-green',pending:'b-amber',inactive:'b-red'};
-  document.getElementById('user-list').innerHTML=list.map(function(u){
-    var col=ROLE_COLORS[u.role]||'#37474F';
-    return '<div class="reg-card" onclick="openDetail(\'user\',\''+u.id+'\')">'+
-      '<div class="rc-accent" style="background:'+col+'"></div>'+
-      '<div class="rc-body">'+
-        '<div class="avatar" style="background:'+col+'">'+(u.name||'?').split(' ').map(function(w){return w[0]||'';}).join('').slice(0,2)+'</div>'+
-        '<div class="rc-info" style="min-width:0;flex:1;">'+
-          '<div class="rc-name" style="white-space:normal;word-break:break-word;">'+u.name+'</div>'+
-          '<div class="rc-sub">'+u.access+' &bull; '+u.dept+'</div>'+
-          '<div class="rc-tags">'+
-            '<span class="badge '+(stBadge[u.status]||'b-navy')+'">'+u.status+'</span>'+
-          '</div>'+
-        '</div>'+
-        '<div class="rc-right" style="flex-shrink:0;">'+
-          '<div class="rc-id" style="color:'+col+'">'+u.empId+'</div>'+
-          '<div style="font-size:9px;color:var(--text3);margin-top:4px;">'+u.dept+'</div>'+
-        '</div>'+
-      '</div>'+
-      '<div class="rc-footer"><span>&#128241; '+(u.phone||'—')+'</span><span>'+(u.empId||u.id.slice(0,8))+'</span></div>'+
-    '</div>';
-  }).join('')||'<div style="text-align:center;padding:30px;color:var(--text3);">No users found</div>';
-  renderSCInUsers();
-}
 
 function renderSCInUsers(forceShow){
   var el=document.getElementById('sc-in-users-list');
@@ -7720,9 +7588,6 @@ function activateUser(id){
   var u=USERS.find(function(x){return x.id===id;});
   if(u){u.status='active';renderUsers();closeSheet('ov-det','sh-det');toast(u.name+' activated!','success');}
 }
-
-
-
 
 
 // ── EDIT RECORD ──
@@ -8002,13 +7867,6 @@ function updateUser(id){
 // the form and losing what has been typed so far.
 var CAT_EDIT_SENTINEL='__cat_edit__';
 
-function catOptions(type){
-  return (CAT_DATA[type]||[]).filter(function(c){return c.active;}).map(function(c){
-    return '<option value="'+c.name+'">'+c.icon+' '+c.name+'</option>';
-  }).join('') +
-  '<option disabled>──────────</option>' +
-  '<option value="'+CAT_EDIT_SENTINEL+'">\u270e Add / Edit list\u2026</option>';
-}
 
 // Wired onto any select built with catOptions. Restores the previous value
 // first, so choosing the editor never leaves the field set to the sentinel.
@@ -8184,136 +8042,6 @@ function renderMatRateRows(){
   }).join('');
 }
 
-async function saveVendor(){
-  var name=gv('f-vname');
-  if(!name){toast('Company name is required','warning');return;}
-  var cat=gv('f-vcat');
-  var newVndId='VND-'+String(VENDORS.length+1).padStart(3,'0');
-  var data={vendor_id:newVndId,name:name,category:cat.toLowerCase(),status:'active',
-    gst:gv('f-vgst')||null,contact_person:gv('f-vcontact')||null,phone:gv('f-vphone')||null,
-    email:gv('f-vemail')||null,address:gv('f-vaddress')||null,brands:gv('f-vbrands')||null,
-    pay_terms:gv('f-vpay')||null,lead_time:gv('f-vlead')||null,total_orders:0,total_value:0};
-  try{
-    toast('Saving...','info');
-    var result=await sbInsert('vendors',data);
-    if(result&&result[0]){
-      var vendor=mapVendor(result[0]);
-      // Save material rates separately
-      var rates=vendorMatRates.filter(function(r){return r.matId&&r.rate;});
-      for(var i=0;i<rates.length;i++){
-        await sbInsert('vendor_material_rates',{vendor_id:result[0].id,material_id:rates[i].matId,rate:parseFloat(rates[i].rate)||0});
-        vendor.materialRates.push({matId:rates[i].matId,rate:parseFloat(rates[i].rate)||0});
-      }
-      VENDORS.unshift(vendor);
-      renderVendors();
-    updateAllStats();
-      closeSheet('ov-add','sh-add');
-      toast(name+' registered!','success');
-    } else { toast('Failed to save vendor','error'); console.error(result); }
-  } catch(e){ toast('Error: '+e.message,'error'); console.error(e); }
-}
-
-async function saveMaterial(){
-  var name=gv('f-mname');
-  if(!name){toast('Material name is required','warning');return;}
-  var cat=gv('f-mcat');
-  var prefix=(cat||'MAT').replace(/[^a-zA-Z]/g,'').toUpperCase().slice(0,4);
-  var code=prefix+'-'+String(MATERIALS.length+1).padStart(4,'0');
-  var newMatId='MAT-'+String(MATERIALS.length+1).padStart(3,'0');
-  var data={mat_id:newMatId,name:name,category:cat.toLowerCase(),code:code,
-    unit:gv('f-muom')||null,uom:gv('f-muom')||null,spec:gv('f-mspec')||null};
-  try{
-    toast('Saving...','info');
-    var result=await sbInsert('materials',data);
-    if(result&&result[0]){
-      MATERIALS.unshift(mapMaterial(result[0]));
-      renderMaterials();
-    updateAllStats();
-      closeSheet('ov-add','sh-add');
-      toast(name+' registered! Code: '+code,'success');
-    } else { toast('Failed to save material','error'); console.error(result); }
-  } catch(e){ toast('Error: '+e.message,'error'); console.error(e); }
-}
-
-async function saveSC(){
-  var name=gv('f-scname');
-  if(!name){toast('Company name is required','warning');return;}
-  var trade=gv('f-sctrade');
-  var newScId='SC-REG-'+String(SUBCONTRACTORS.length+1).padStart(3,'0');
-  var data={sc_id:newScId,name:name,trade:trade.toLowerCase(),
-    gst:gv('f-scgst')||null,contact_person:gv('f-sccontact')||null,
-    phone:gv('f-scphone')||null,email:gv('f-scemail')||null,
-    address:gv('f-scaddress')||null,experience:gv('f-scexp')||null,
-    turnover:gv('f-scturnover')||null,workers:parseInt(gv('f-scworkers'))||0,
-    speciality:gv('f-scspec')||null,
-    pbg_available:gv('f-scpbg')==='Yes',emd_available:gv('f-scemd')==='Yes',
-    status:'active'};
-  try{
-    toast('Saving...','info');
-    var result=await sbInsert('subcontractors',data);
-    if(result&&result[0]){
-      SUBCONTRACTORS.unshift(mapSC(result[0]));
-      renderSC();
-    updateAllStats();
-      closeSheet('ov-add','sh-add');
-      toast(name+' registered!','success');
-    } else { toast('Failed to save','error'); console.error(result); }
-  } catch(e){ toast('Error: '+e.message,'error'); console.error(e); }
-}
-
-async function saveUser(){
-  var fname=gv('f-ufname'), mname=gv('f-umname')||'', lname=gv('f-ulname');
-  var name=[fname,mname,lname].filter(Boolean).join(' ').trim();
-  if(!name){toast('Name is required','warning');return;}
-  var phone=gv('f-uphone');
-  if(!phone){toast('Mobile number is required','warning');return;}
-  var roleRaw=gv('f-urole');
-  var roleMap={'Admin':'admin','Project Manager':'pm','Site Engineer':'engineer','Junior Engineer':'engineer','QC Engineer':'qhse','Safety Officer':'qhse','Finance / Accounts':'finance','HR / Admin':'admin','Viewer (Read Only)':'viewer','Client Viewer':'viewer'};
-  var role=roleMap[roleRaw]||'viewer';
-  var newEmpId=await getNextRYDAXId();
-  var data={
-    emp_id:newEmpId, first_name:fname, last_name:lname||'',
-    phone:phone, phone2:gv('f-uphone2')||null,
-    dob:gv('f-udob')||null, gender:gv('f-ugender')||null,
-    blood_group:gv('f-ublood')||null, marital_status:gv('f-umarital')||null,
-    badge_no:newEmpId, date_of_joining:gv('f-udoj')||null,
-    role:role, designation:roleRaw, department:gv('f-udept')||null,
-    emp_type:gv('f-uemptype')||null, work_location:gv('f-ulocation')||null,
-    address:gv('f-uaddress')||null, permanent_address:gv('f-upermanent')||null,
-    aadhar:gv('f-uaadhar')||null, pan:gv('f-upan')||null,
-    pf_no:gv('f-upf')||null, esic_no:gv('f-uesic')||null,
-    bank_name:gv('f-ubank')||null, account_no:gv('f-uaccno')||null,
-    ifsc:gv('f-uifsc')||null, account_holder:gv('f-uaccname')||null,
-    emergency_name:gv('f-uecname')||null, emergency_relation:gv('f-uecrel')||null,
-    emergency_phone:gv('f-uecphone')||null, status:'active'
-  };
-  try{
-    toast('Uploading documents...','info');
-    // Upload files to Cloudinary
-    var photoFile = document.getElementById('f-uphoto') && document.getElementById('f-uphoto').files[0];
-    var aadharFile = document.getElementById('f-uaadhar-doc') && document.getElementById('f-uaadhar-doc').files[0];
-    var panFile = document.getElementById('f-upan-doc') && document.getElementById('f-upan-doc').files[0];
-    var photoUrl = photoFile ? await uploadToCloudinary(photoFile,'photos','f-uphoto') : null;
-    var aadharUrl = aadharFile ? await uploadToCloudinary(aadharFile,'kyc','f-uaadhar-doc') : null;
-    var panUrl = panFile ? await uploadToCloudinary(panFile,'kyc','f-upan-doc') : null;
-    if(photoUrl) data.profile_photo = photoUrl;
-    if(aadharUrl) data.aadhar_doc_url = aadharUrl;
-    if(panUrl) data.pan_doc_url = panUrl;
-    toast('Saving...','info');
-    var result=await sbInsert('employees',data);
-    if(result&&result[0]){
-      var mapped=mapEmployee(result[0]);
-      USERS.unshift(mapped);
-      // Also add to EMP_LIST for Employee Management tab
-      if(!EMP_LIST.find(function(x){return x.id===result[0].id;})){
-        EMP_LIST.unshift(result[0]);
-      }
-      renderUsers();
-      closeSheet('ov-add','sh-add');
-      toast(name+' registered as employee','success');
-    } else { toast('Failed to save','error'); console.error(result); }
-  } catch(e){ toast('Error: '+e.message,'error'); console.error(e); }
-}
 
 function ir(lbl,val,mono){
   return '<div class="info-row"><div class="ir-lbl">'+lbl+'</div><div class="ir-val'+(mono?' style="font-family:\'JetBrains Mono\',monospace;font-size:12px;"':'')+'">'+(mono?'<span style="font-family:\'JetBrains Mono\',monospace;font-size:12px;">'+val+'</span>':val)+'</div></div>';
@@ -8352,9 +8080,6 @@ var CAT_DATA={
   // in Master Registry.
   vendor:[], material:[], sc:[], role:[], dept:[], uom:[], labour:[], resource:[], leave:[], pettycash:[]
 };
-
-
-
 
 
 function editCat(type,i){
@@ -8408,9 +8133,6 @@ async function saveCatEdit(type,i){
 }
 
 
-
-
-
 function selNewColour(el,col){
   selectedColour=col;
   document.querySelectorAll('#new-colour-picker div').forEach(function(d){
@@ -8422,27 +8144,6 @@ function selNewColour(el,col){
 
 
 // Rebuild filter pills from live CAT_DATA
-
-
-// ── INIT — all called after CAT_DATA is defined ──
-rebuildPills('vendor','vendor-cat-pills','var(--teal)',filterVendors);
-rebuildPills('material','mat-cat-pills','var(--green)',filterMaterials);
-rebuildPills('sc','sc-cat-pills','var(--purple)',filterSC);
-renderCatSection('vendor','vendor-cats');
-renderCatSection('material','material-cats');
-renderCatSection('sc','sc-cats');
-renderCatSection('uom','uom-cats');
-renderCatSection('role','role-cats');
-renderCatSection('dept','dept-cats');
-renderCatSection('leave','leave-cats');
-  renderCatSection('pettycash','pettycash-cats');
-renderVendors();
-renderMaterials();
-renderSC();
-renderUsers();
-
-// Rebuild pills on page load too
-
 
 
 // ═══════════════════════════════════════════
@@ -9099,28 +8800,6 @@ async function getNextRYDAXId(){
 // ── CATEGORY SYNC ──
 var catSectionMap={vendor:'vendor-cats',material:'material-cats',sc:'sc-cats',uom:'uom-cats',role:'role-cats',dept:'dept-cats',labour:'labour-cats',resource:'resource-cats',leave:'leave-cats',pettycash:'pettycash-cats',partytype:'partytype-cats'};
 
-async function loadCategories(){
-  try{
-    var data = await sbFetch('categories',{select:'*',order:'created_at.asc'});
-    if(!data||!data.length) return; // keep defaults if no DB cats yet
-    // Merge DB categories into CAT_DATA
-    // Derived from catSectionMap so a new category type cannot be saved to
-    // the database and then dropped on reload
-    var types=Object.keys(catSectionMap);
-    types.forEach(function(type){
-      var dbCats = data.filter(function(c){return c.type===type;});
-      if(dbCats.length){
-        CAT_DATA[type] = dbCats.map(function(c){
-          return {id:c.id,icon:c.icon||'📦',name:c.name,desc:c.description||'',color:c.color||'#37474F',count:0,active:c.active};
-        });
-      }
-    });
-    // Re-render all category sections (null-safe)
-    Object.keys(catSectionMap).forEach(function(type){
-      renderCatSection(type,catSectionMap[type]);
-    });
-  } catch(e){ console.error('loadCategories error:',e); }
-}
 
 async function syncCategoryAdd(type, catObj){
   try{
@@ -13800,8 +13479,6 @@ var PMT_GROUPS = {
 };
 
 // ── Project selector (hidden, kept for compat) ────────────
-
-
 
 
 // ── Main entry: called from showApp ───────────────────────
@@ -26721,11 +26398,6 @@ async function accDelVoucher(id){
 function accQuickAdd(){accOpenVoucher();}
 
 
-
-
-
-
-
 // Balance calculator
 function accBal(accountId){
   var acc=ACC_ACCOUNTS.find(function(a){return a.id===accountId;});if(!acc)return 0;
@@ -26774,12 +26446,6 @@ function accOpts(filterFn){
 // ── ADD / EDIT ACCOUNT FORM ───────────────────────────
 
 
-
-
-
-
-
-
 // ── DASHBOARD ─────────────────────────────────────────
 
 
@@ -26792,12 +26458,6 @@ var ACC_PARTY_CACHE={};
 
 
 // ── VOUCHER FORM ───────────────────────────────────────
-
-
-
-
-
-
 
 
 // ── LEDGER TAB ────────────────────────────────────────
@@ -27301,9 +26961,6 @@ async function acSavePermissions(){
 
 // ── Permission enforcement ─────────────────────────────────────────────
 var USER_PERMISSIONS = {}; // loaded after login
-
-
-
 
 
 // Applies the Employee Data Visibility setting to any employee list.
