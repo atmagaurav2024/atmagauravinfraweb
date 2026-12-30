@@ -6222,6 +6222,23 @@ function execPrintSalesBill(billId){
 }
 
 // ── Sales Bill: build & open the actual GST tax invoice ─────────────────
+// GST state codes = first two digits of a GSTIN
+var GST_STATES={'01':'Jammu and Kashmir','02':'Himachal Pradesh','03':'Punjab','04':'Chandigarh','05':'Uttarakhand','06':'Haryana','07':'Delhi','08':'Rajasthan','09':'Uttar Pradesh','10':'Bihar','11':'Sikkim','12':'Arunachal Pradesh','13':'Nagaland','14':'Manipur','15':'Mizoram','16':'Tripura','17':'Meghalaya','18':'Assam','19':'West Bengal','20':'Jharkhand','21':'Odisha','22':'Chhattisgarh','23':'Madhya Pradesh','24':'Gujarat','26':'Dadra and Nagar Haveli and Daman and Diu','27':'Maharashtra','29':'Karnataka','30':'Goa','31':'Lakshadweep','32':'Kerala','33':'Tamil Nadu','34':'Puducherry','35':'Andaman and Nicobar Islands','36':'Telangana','37':'Andhra Pradesh','38':'Ladakh'};
+var GST_STATE_ALIASES={jk:'01',hp:'02',pb:'03',ch:'04',uk:'05',uttaranchal:'05',hr:'06',dl:'07',newdelhi:'07',nctofdelhi:'07',rj:'08',up:'09',br:'10',wb:'19',jh:'20',orissa:'21',od:'21',cg:'22',chattisgarh:'22',mp:'23',gj:'24',dadraandnagarhaveli:'26',damananddiu:'26',mh:'27',maharastra:'27',ka:'29',ga:'30',kl:'32',tn:'33',tamilnadu:'33',pondicherry:'34',ts:'36',tg:'36',ap:'37'};
+function gstCodeFromGstin(g){
+  var m=/^(\d{2})[A-Z0-9]{13}$/.exec(String(g||'').replace(/\s/g,'').toUpperCase());
+  if(!m) return '';
+  var c=m[1]==='25'?'26':(m[1]==='28'?'37':m[1]); // codes merged / replaced
+  return GST_STATES[c]?c:'';
+}
+function gstCodeFromState(s){
+  s=String(s||'').toLowerCase().replace(/&/g,'and');
+  var k=s.replace(/[^a-z]/g,'');
+  if(!k){ var d=s.replace(/\D/g,''); return GST_STATES[d]?d:''; }
+  if(GST_STATE_ALIASES[k]) return GST_STATE_ALIASES[k];
+  return Object.keys(GST_STATES).find(function(c){return GST_STATES[c].toLowerCase().replace(/[^a-z]/g,'')===k;})||'';
+}
+
 function execGenerateSalesBillInvoice(billId,mode,civilHsn,civilDesc){
   var b=WA_SALES_BILLS.find(function(x){return x.id===billId;});
   if(!b){toast('Bill not found','warning');return;}
@@ -6250,11 +6267,14 @@ function execGenerateSalesBillInvoice(billId,mode,civilHsn,civilDesc){
   var defaultHsn=(typeof coCivilHSN==='function'?coCivilHSN():'9954')||'9954';
 
   // ── Determine intra-state (CGST+SGST) vs inter-state (IGST) ──
-  var coState=(typeof coGSTState==='function'?coGSTState():'')||'';
-  var clientState=proj.client_state||'';
-  var sameState = coState && clientState && coState.trim().toLowerCase()===clientState.trim().toLowerCase();
+  // Company state comes from its GSTIN; client state from the project's Client
+  // State, or the client's GSTIN if that is blank or not a recognised state.
+  var coCode=gstCodeFromGstin(co.gstin);
+  var clientCode=gstCodeFromState(proj.client_state)||gstCodeFromGstin(proj.client_gstin);
+  var coState=GST_STATES[coCode]||'';
+  var clientState=GST_STATES[clientCode]||proj.client_state||'';
   // If we can't determine either state, default to showing CGST+SGST (most common for local work)
-  var useIGST = coState && clientState ? !sameState : false;
+  var useIGST = !!(coCode && clientCode && coCode!==clientCode);
 
   // ── Line items (per chosen mode) ──
   var lineRows='', taxableTotal=0;
@@ -6323,7 +6343,7 @@ function execGenerateSalesBillInvoice(billId,mode,civilHsn,civilDesc){
     '<div class="header">'+
       '<div><div class="co-name">'+esc2(co.name||'Company Name')+'</div>'+
         '<div style="font-size:10px;color:#666;margin-top:4px;max-width:320px;">'+esc2(co.address||'')+'</div>'+
-        '<div style="font-size:10px;color:#666;">'+(co.gstin?'GSTIN: '+esc2(co.gstin):'')+(coState?' &nbsp;|&nbsp; State: '+esc2(coState)+(typeof coGSTStateCode==='function'&&coGSTStateCode()?' ('+esc2(coGSTStateCode())+')':''):'')+'</div>'+
+        '<div style="font-size:10px;color:#666;">'+(co.gstin?'GSTIN: '+esc2(co.gstin):'')+(coState?' &nbsp;|&nbsp; State: '+esc2(coState)+' ('+coCode+')':'')+'</div>'+
         (co.pan?'<div style="font-size:10px;color:#666;">PAN: '+esc2(co.pan)+'</div>':'')+
       '</div>'+
       '<div style="text-align:right;">'+

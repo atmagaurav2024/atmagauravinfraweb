@@ -4405,6 +4405,12 @@ function doLogout(){
   // Clear this user's cached project list before wiping currentUser,
   // so it can't be shown to whoever logs in next on this device.
   if(typeof projCacheClear==='function') projCacheClear();
+  // Forget the remembered session here and end it on the server
+  forgetSession();
+  if(currentUser && currentUser.accessToken){
+    fetch(SUPABASE_AUTH_URL+'/logout?scope=local',{method:'POST',headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+currentUser.accessToken}}).catch(function(){});
+  }
+  currentApp=null;
   // Clear all in-memory caches
   EMP_LIST=[]; EMP_PAY=[]; EMP_ORDERS=[]; SALARY_RECORDS=[];
   USERS=[]; PROJ_DATA=[]; VENDORS=[]; MATERIALS=[]; SUBCONTRACTORS=[];
@@ -4549,6 +4555,43 @@ function toggleRemember(){
   b.style.borderColor=remembered?'var(--blue)':'var(--border)';
   b.textContent=remembered?'✓':'';
 }
+// "Remember me": keeps the Supabase refresh token (never the password) on this
+// device so a reload or reopened tab signs back in. Cleared on Sign Out.
+var REMEMBER_KEY='rydax_session';
+function rememberSession(result,co){
+  try{
+    if(remembered && result && result.refresh_token) localStorage.setItem(REMEMBER_KEY,JSON.stringify({rt:result.refresh_token,co:co.toLowerCase()}));
+    else localStorage.removeItem(REMEMBER_KEY);
+  }catch(e){}
+}
+function forgetSession(){ try{ localStorage.removeItem(REMEMBER_KEY); }catch(e){} }
+function savedSession(){
+  try{ var s=JSON.parse(localStorage.getItem(REMEMBER_KEY)||'null'); return s&&s.rt&&s.co?s:null; }catch(e){ return null; }
+}
+async function restoreSession(){
+  var s=savedSession();
+  if(!s){ showScreen('scr-login'); return; }
+  var ctl=new AbortController(), timer=setTimeout(function(){ctl.abort();},10000);
+  try{
+    var res=await fetch(SUPABASE_AUTH_URL+'/token?grant_type=refresh_token',{
+      method:'POST', signal:ctl.signal,
+      headers:{'apikey':SUPABASE_ANON_KEY,'Content-Type':'application/json'},
+      body:JSON.stringify({refresh_token:s.rt})
+    });
+    var result=await res.json();
+    if(res.ok && result.access_token){
+      rememberSession(result,s.co); // refresh tokens are single-use, so save the new one straight away
+      await completeLogin(result,s.co);
+    } else if(res.status>=400 && res.status<500 && res.status!==429){
+      forgetSession(); // expired or revoked
+    }
+  }catch(e){ console.warn('Could not restore session',e); }
+  finally{ clearTimeout(timer); }
+  if(!currentApp && !document.getElementById('scr-pending').classList.contains('on')){
+    currentUser=null; currentSession=null;
+    showScreen('scr-login');
+  }
+}
 var LOGIN_BUSY=false;
 function setLoginBusy(busy){
   var btn=document.getElementById('login-submit-btn');
@@ -4584,6 +4627,26 @@ async function doLoginInner(ph,pw,co){
   try{
     var result = await authSignIn(ph, pw, co);
     if(result.access_token){
+      rememberSession(result,co);
+      await completeLogin(result,co);
+    } else if(result.error_description||result.msg){
+      var msg = result.error_description||result.msg||'Invalid credentials';
+      if(msg.includes('Invalid')||msg.includes('invalid')){
+        toast('Wrong company code, mobile number, or password','error');
+      } else {
+        toast(msg,'error');
+      }
+    } else {
+      toast('Login failed. Try again.','error');
+    }
+  } catch(e){
+    toast('Connection error. Check internet.','error');
+    console.error(e);
+  }
+}
+
+// Shared by a password sign-in and a "Remember me" restore
+async function completeLogin(result,co){
       currentSession = result;
       try{ localStorage.setItem('rydax_last_co', co.toLowerCase()); }catch(e){}
       var authUserId = result.user ? result.user.id : (result.id||null);
@@ -4604,12 +4667,14 @@ async function doLoginInner(ph,pw,co){
       if(emps && emps.length){
         var emp = emps[0];
         if(emp.status==='pending'){
+          forgetSession();
           showScreen('scr-pending');
           document.getElementById('pending-ref-id').textContent='Ref: '+(emp.emp_id||'—');
           toast('Your account is pending approval','warning');
           return;
         }
         if(emp.status==='inactive'||emp.status==='rejected'){
+          forgetSession();
           toast('Your account is not active. Contact admin.','error');
           return;
         }
@@ -4640,20 +4705,6 @@ async function doLoginInner(ph,pw,co){
         initRealtimeSync();
         toast('Welcome back!','success');
       }
-    } else if(result.error_description||result.msg){
-      var msg = result.error_description||result.msg||'Invalid credentials';
-      if(msg.includes('Invalid')||msg.includes('invalid')){
-        toast('Wrong company code, mobile number, or password','error');
-      } else {
-        toast(msg,'error');
-      }
-    } else {
-      toast('Login failed. Try again.','error');
-    }
-  } catch(e){
-    toast('Connection error. Check internet.','error');
-    console.error(e);
-  }
 }
 
 var COMPANY_SIGNUP_BUSY=false;
@@ -5397,6 +5448,13 @@ else{
     if(urlCo) cocodeEl.value=urlCo.toLowerCase();
     else if(rememberedCo) cocodeEl.value=rememberedCo;
     if(cocodeEl.value){ var phoneEl=document.getElementById('inp-phone'); if(phoneEl) phoneEl.focus(); }
+  }
+  // Remembered sign-in, unless the link is for a different company. Waits for
+  // 'load' because the module scripts come after this one.
+  var _saved=savedSession(), _linkCo=new URLSearchParams(location.search).get('co');
+  if(_saved && (!_linkCo || _linkCo.toLowerCase()===_saved.co)){
+    showScreen('scr-splash');
+    window.addEventListener('load',restoreSession);
   }
 }
 
@@ -29887,8 +29945,8 @@ function annDownloadPDF(){
 
 
 </script>
-<script src="js/registry.js?v=20261104t"></script>
-<script src="js/employee.js?v=20261104t"></script>
-<script src="js/projects.js?v=20261104t"></script>
-<script src="js/finance.js?v=20261104t"></script>
+<script src="js/registry.js?v=20261230a"></script>
+<script src="js/employee.js?v=20261230a"></script>
+<script src="js/projects.js?v=20261230a"></script>
+<script src="js/finance.js?v=20261230a"></script>
 </html>
