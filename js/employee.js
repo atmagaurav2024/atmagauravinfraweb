@@ -187,7 +187,7 @@ function advOpenNew(){
     '<label class="flbl">Employee *</label><select class="fsel" id="adv-emp">'+
       emps.map(function(e){return '<option value="'+e.id+'">'+((e.first_name||'')+' '+(e.last_name||'')).trim()+'</option>';}).join('')+'</select>'+
     '<label class="flbl">Advance Amount (&#8377;) *</label><input class="finp" id="adv-amt" type="number" step="1" placeholder="0" oninput="advCalcEmi()">'+
-    '<label class="flbl">Date *</label><input class="finp" id="adv-date" type="date" value="'+now.toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input class="finp" id="adv-date" type="date" value="'+localISO(now)+'">'+
     '<label class="flbl">Paid By *</label><select class="fsel" id="adv-mode"><option>Bank</option><option>Cash</option></select>'+
     '<label class="flbl">Reference / Cheque / UTR</label><input class="finp" id="adv-ref">'+
     '<label class="flbl">Remarks</label><input class="finp" id="adv-remarks" placeholder="Reason for advance">'+
@@ -325,7 +325,7 @@ function advExportData(){
 function advExportExcel(){
   if(!advScoped(EMP_ADVANCES).length){toast('Nothing to export','warning');return;}
   var d=advExportData();
-  accExportCSV('Salary_Advances_'+new Date().toISOString().slice(0,10)+'.csv',[[d.title],[''],d.header].concat(d.rows));
+  accExportCSV('Salary_Advances_'+localISO()+'.csv',[[d.title],[''],d.header].concat(d.rows));
 }
 function advExportPDF(){
   if(!advScoped(EMP_ADVANCES).length){toast('Nothing to export','warning');return;}
@@ -821,7 +821,7 @@ async function salFinalise(){
         try{
           var rr=await sbInsert('advance_recoveries',{advance_id:it.adv.id, employee_id:pl.empId,
             month:pl.month, year:pl.year, amount:take, salary_record_id:srec?srec.id:null,
-            date:new Date().toISOString().slice(0,10)});
+            date:localISO()});
           if(rr&&rr[0]) EMP_ADV_RECOV.push(rr[0]);
           // Close the advance once nothing is left on it
           if(advBalance(it.adv)<=0.5){
@@ -1786,7 +1786,7 @@ function empOpenIncrement(empId, empName, curBasic){
       '<div style="font-size:22px;font-weight:900;color:#1565C0;">₹'+Number(curBasic).toLocaleString('en-IN')+'</div>'+
     '</div>'+
     '<label class="flbl">Effective Date *</label>'+
-    '<input id="inc-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<input id="inc-date" class="finp" type="date" value="'+localISO()+'">'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'+
       '<div><label class="flbl">% Increment</label>'+
         '<input id="inc-pct" class="finp" type="number" step="0.1" placeholder="e.g. 10" oninput="incCalcFromPct()">'+
@@ -1906,7 +1906,7 @@ async function hrSaveOrder(empId, orderType, effectiveDate, details, orderRef){
   var data = {
     employee_id: empId,
     order_type:  orderType,           // 'pay_fixation' | 'increment' | 'transfer' | 'promotion'
-    order_date:  new Date().toISOString().slice(0,10),
+    order_date:  localISO(),
     effective_date: effectiveDate,
     details:     JSON.stringify(details),
     order_ref:   orderRef||null,
@@ -2173,7 +2173,7 @@ function empOpenTransfer(empId, empName){
   if(empDeny('transfer','add','record transfers')) return;
   document.getElementById('emp-sheet-title').textContent = 'Transfer — '+empName;
   document.getElementById('emp-sheet-body').innerHTML =
-    '<label class="flbl">Effective Date *</label><input id="tr-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Effective Date *</label><input id="tr-date" class="finp" type="date" value="'+localISO()+'">'+
     '<label class="flbl">New Department</label><select id="tr-dept" class="fsel"><option value="">Loading...</option></select>'+
     '<label class="flbl">New Project</label><select id="tr-proj" class="fsel"><option value="">Loading...</option></select>'+
     '<label class="flbl">New Reporting To</label><input id="tr-reporting" class="finp" placeholder="Manager name">'+
@@ -2200,7 +2200,7 @@ function empOpenPromotion(empId, empName){
   if(empDeny('transfer','add','record promotions')) return;
   document.getElementById('emp-sheet-title').textContent = 'Promotion — '+empName;
   document.getElementById('emp-sheet-body').innerHTML =
-    '<label class="flbl">Effective Date *</label><input id="pro-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Effective Date *</label><input id="pro-date" class="finp" type="date" value="'+localISO()+'">'+
     '<label class="flbl">New Designation / Role</label><select id="pro-role" class="fsel"><option value="">Loading...</option></select>'+
     '<label class="flbl">Remarks / Order Reference</label><input id="pro-remarks" class="finp" placeholder="Promotion order reference...">'+
     '<input type="hidden" id="pro-emp-id" value="'+empId+'">';
@@ -2349,8 +2349,8 @@ function empOpenResignation(empId, empName){
       '<div style="font-size:13px;font-weight:800;color:#C62828;">&#9888; This will mark '+empName+' as Resigned</div>'+
       '<div style="font-size:11px;color:var(--text3);margin-top:4px;">Employee will be moved to the Resigned tab. All records will be preserved.</div>'+
     '</div>'+
-    '<label class="flbl">Resignation Date *</label><input id="res-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
-    '<label class="flbl">Last Working Day *</label><input id="res-lwd" class="finp" type="date" value="'+new Date(Date.now()+30*24*60*60*1000).toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Resignation Date *</label><input id="res-date" class="finp" type="date" value="'+localISO()+'">'+
+    '<label class="flbl">Last Working Day *</label><input id="res-lwd" class="finp" type="date" value="'+localISO(new Date(Date.now()+30*24*60*60*1000))+'">'+
     '<label class="flbl">Reason</label><select id="res-reason" class="fsel">'+
       '<option>Personal reasons</option><option>Better opportunity</option><option>Health reasons</option>'+
       '<option>Relocation</option><option>Retirement</option><option>Termination</option><option>Other</option>'+
@@ -2828,7 +2828,7 @@ async function empSaveLeaveFix(empId,leaveTypes){
     EMP_LEAVEFIX=EMP_LEAVEFIX.filter(function(f){return f.employee_id!==empId;});
 
     for(var j=0;j<rows.length;j++){
-      var res=await sbInsert('employee_leave_fixation',{employee_id:empId,leave_type:rows[j].leave_type,quota:rows[j].quota,period:rows[j].period,effective_date:new Date().toISOString().slice(0,10)});
+      var res=await sbInsert('employee_leave_fixation',{employee_id:empId,leave_type:rows[j].leave_type,quota:rows[j].quota,period:rows[j].period,effective_date:localISO()});
       if(res&&res[0]) EMP_LEAVEFIX.push(res[0]);
     }
     closeSheet('ov-leavefix','sh-leavefix');
@@ -3598,8 +3598,8 @@ function empOpenPay(empId, empName){
 
   // Default effective date: DOJ for first fixation, today for revision
   var defaultDate = existing.length
-    ? new Date().toISOString().slice(0,10)
-    : (emp.date_of_joining||emp.doj||new Date().toISOString().slice(0,10));
+    ? localISO()
+    : (emp.date_of_joining||emp.doj||localISO());
 
   document.getElementById('pay-sheet-title').textContent='\u{1F4B8} Pay Fixation \u2014 '+empName;
 

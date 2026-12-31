@@ -560,7 +560,7 @@ function pcExportDetailExcel(){
   var list=pcFilteredEntriesForReport();
   if(!list.length){toast('No records for the current filters','warning');return;}
   var d=pcDetailStatementData(list);
-  accExportCSV('Petty_Cash_Detail_Statement_'+new Date().toISOString().slice(0,10)+'.csv',
+  accExportCSV('Petty_Cash_Detail_Statement_'+localISO()+'.csv',
     [['Petty Cash — Detail Statement'],[pcCurrentFilterLabel()],['']].concat([d.header]).concat(d.rows));
 }
 function pcExportDetailPDF(){
@@ -577,7 +577,7 @@ function pcExportAbstractExcel(){
   var list=pcFilteredEntriesForReport();
   if(!list.length){toast('No records for the current filters','warning');return;}
   var d=pcDayAbstractData(list);
-  accExportCSV('Petty_Cash_Day_Abstract_'+new Date().toISOString().slice(0,10)+'.csv',
+  accExportCSV('Petty_Cash_Day_Abstract_'+localISO()+'.csv',
     [['Petty Cash — Day-wise Abstract'],[pcCurrentFilterLabel()],['']].concat([d.header]).concat(d.rows));
 }
 function pcExportAbstractPDF(){
@@ -785,7 +785,7 @@ function pcOpenCashIn(){
         PC_EMPS.map(function(e){return '<option value="'+e.empId+'">'+e.name+(e.dept?' ('+e.dept+')':'')+'</option>';}).join('')+'</select>'+
       '<div style="font-size:11px;color:var(--text3);margin:-6px 0 8px;">The sender\'s petty cash balance will be reduced by the same amount.</div>'+
     '</div>'+
-    '<label class="flbl">Date</label><input class="finp" id="pci-date" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date</label><input class="finp" id="pci-date" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Purpose</label><input class="finp" id="pci-purpose" placeholder="Purpose of funding">'+
     '<label class="flbl">Remarks</label><input class="finp" id="pci-remarks" placeholder="Remarks">';
   document.getElementById('pc-sheet-foot').innerHTML=
@@ -852,7 +852,7 @@ async function pcSaveCashIn(){
   var srcLabel = src==='bank' ? 'Company — Bank' : src==='cash' ? 'Company — Cash in Hand' : nameOf(srcEmp);
   pcLockSheet(true,'Funding...');
   try{
-    var when=gv('pci-date')||new Date().toISOString().slice(0,10);
+    var when=gv('pci-date')||localISO();
     // No project on funding: money handed to an employee can be spent across
     // any site. Project allocation happens on the expense entry, which already
     // supports splitting one expense across multiple projects.
@@ -913,7 +913,7 @@ function pcOpenExpense(){
     '<label class="flbl">Category *</label><select class="fsel" id="pce-cat"><option value="">Select...</option>'+
       pcCats().map(function(c){return '<option value="'+c+'">'+c+'</option>';}).join('')+'<option disabled>──────────</option><option value="__cat_edit__" data-type="pettycash">&#9998; Add / Edit list…</option></select>'+
     '<label class="flbl">Amount (₹) *</label><input class="finp" id="pce-amount" type="number" placeholder="0" oninput="pcUpdateAllocPreview()">'+
-    '<label class="flbl">Date</label><input class="finp" id="pce-date" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date</label><input class="finp" id="pce-date" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Payment Method</label>'+
     '<div style="display:flex;gap:8px;margin-bottom:10px;">'+
       '<label style="flex:1;display:flex;align-items:center;gap:6px;background:var(--bg);color:var(--text);border:1.5px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">'+

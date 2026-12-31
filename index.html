@@ -2912,7 +2912,7 @@ async function loadDashboardInsights(filterProjId){
       safe(sbFetch('sales_payments',{select:'id,project_id,sales_bill_id,amount'})),
       safe(sbFetch('boq_jm',{select:'id,project_id,boq_item_id,jm_qty'})),
       safe(sbFetch('boq_exec_resources',{select:'id,project_id,boq_item_id,party_name,qty,rate,unit',filter:'exec_type=eq.planned'})),
-      safe(sbFetch('attendance',{select:'employee_id,status',filter:'date=eq.'+(new Date().toISOString().slice(0,10))})),
+      safe(sbFetch('attendance',{select:'employee_id,status',filter:'date=eq.'+(localISO())})),
       safe(sbFetch('petty_cash_expenses',{select:'*'})),
       safe(sbFetch('app_activity_log',{select:'*',filter:'limit=4',order:'created_at.desc'})),
       safe(sbFetch('attendance_punches',{select:'id',filter:'status=eq.pending'}))
@@ -4616,6 +4616,8 @@ async function doLoginInner(ph,pw,co){
 
 // Shared by a password sign-in and a "Remember me" restore
 async function completeLogin(result,co){
+      // The login form stays in the page after sign-in; don't leave the password in it
+      var pwEl=document.getElementById('inp-pass'); if(pwEl) pwEl.value='';
       currentSession = result;
       try{ localStorage.setItem('rydax_last_co', co.toLowerCase()); }catch(e){}
       var authUserId = result.user ? result.user.id : (result.id||null);
@@ -5759,7 +5761,7 @@ var ATT_SELECTED_DATE = null; // set to today in attLoadAll
 var ATT_MONTH_TOTALS = {}; // employee_id -> {present,half,absent,leave} for the current calendar month, for Daily Entry's "This Month" column
 var ATT_CAL_EMP_ID = null;    // whose calendar Monthly View is showing
 
-function attToday(){ return new Date().toISOString().slice(0,10); }
+function attToday(){ return localISO(); }
 function attFmtDate(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
 // ── CLOCK ──
@@ -6901,7 +6903,7 @@ async function openLeaveModal() {
   }
 
   // Set today's date
-  var today = new Date().toISOString().slice(0,10);
+  var today = localISO();
   document.querySelectorAll('#leave-modal input[type=date]').forEach(function(el){el.value=today;});
   document.getElementById('leave-modal').classList.add('open');
   updateLeaveBalanceInfo();
@@ -7162,7 +7164,34 @@ function initRealtimeSync(){
   });
 }
 
+// Today (or the given Date) as YYYY-MM-DD in the user's own timezone. toISOString()
+// is UTC, so in India it still gave yesterday's date until 5:30 in the morning.
+function localISO(d){
+  d=d||new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+
+// The server returns at most SB_ROW_CAP rows per request, silently. A read that
+// comes back exactly that long is fetched again page by page, so large tables
+// (vouchers above all) are never totalled from a cut-off list.
+var SB_ROW_CAP=1000;
 async function sbFetch(table, options={}){
+  var rows=await sbFetchOnce(table, options);
+  if(!Array.isArray(rows) || rows.length!==SB_ROW_CAP || /(^|&)(limit|offset)=/.test(options.filter||'')) return rows;
+  // Unique last sort key, otherwise rows can repeat or go missing between pages
+  var order=(options.order?options.order+',':'')+'id.asc';
+  var out=[], off=0;
+  while(true){
+    var page;
+    try{ page=await sbFetchOnce(table, Object.assign({},options,{order:order,
+      filter:(options.filter?options.filter+'&':'')+'limit='+SB_ROW_CAP+'&offset='+off}));
+    }catch(e){ if(off) throw e; console.error('Could not page '+table+'; list may be cut off at '+SB_ROW_CAP,e); return rows; }
+    out=out.concat(page);
+    if(page.length<SB_ROW_CAP) return out;
+    off+=SB_ROW_CAP;
+  }
+}
+async function sbFetchOnce(table, options={}){
   var url=SUPABASE_URL+'/rest/v1/'+table;
   var params=[];
   if(options.select) params.push('select='+options.select);
@@ -10336,7 +10365,7 @@ function pfCalcRevisedDate(){
   if(!totalDays){ revEl.value=scdEl.value; pfCalcStatus(); return; }
   var d=new Date(scdEl.value+'T00:00:00');
   d.setDate(d.getDate()+totalDays);
-  revEl.value=d.toISOString().slice(0,10);
+  revEl.value=localISO(d);
   pfCalcStatus();
 }
 
@@ -10353,7 +10382,7 @@ function pfCalcStatus(){
   var rcd = (document.getElementById('pf-revised-completion')||{value:''}).value;
   var dlp = (document.getElementById('pf-dlp-date')||{value:''}).value;
   var effectiveCompletion = rcd || scd;
-  var today = new Date().toISOString().slice(0,10);
+  var today = localISO();
 
   var status;
   if(!wo){
@@ -10589,7 +10618,7 @@ var PLAN_ITEMS=[],PLAN_SUBS=[],PLAN_RES=[];
 // ════ WORK ALLOTMENT ════════════════════════════════════
 var WA_ITEMS=[],WA_JMS=[],WA_SUBS=[],WA_PLANNED=[],WA_ALLOT=[];
 var WA_DAILY=[],WA_BILLS=[],WA_PAYMENTS=[],WA_ORDERS=[],WA_JMS=[],WA_APPROVED_RRS=[],STORE_ISSUE_LOG=[],WA_ADVANCES=[];
-var WA_DAILY_DATE=new Date().toISOString().slice(0,10); // selected date for daily progress view
+var WA_DAILY_DATE=localISO(); // selected date for daily progress view
 var WA_SUBTAB='allot'; // allot | allotted | daily | bills
 
 var WA_LOADED_PROJ = ''; // track which project data is currently loaded
@@ -10994,7 +11023,7 @@ async function lnAutoBookMonthly(){
   var first=new Date(starts[0]+'T00:00:00');
   var y=first.getFullYear(), m=first.getMonth()+1;
   var prevEnd=null, posted=0, failed=0;
-  var todayStr=today.toISOString().slice(0,10);
+  var todayStr=localISO(today);
   var curMonthStart=new Date(today.getFullYear(), today.getMonth(), 1);
 
   while(true){
@@ -11224,7 +11253,7 @@ function lnAccruedInterest(loan, asOn){
   var start=loan.start_date; if(!start) return 0;
   var dayMs=86400000;
   var d0=new Date(start+'T00:00:00'); if(isNaN(d0)) return 0;
-  var today=new Date((asOn||new Date().toISOString().slice(0,10))+'T00:00:00');
+  var today=new Date((asOn||localISO())+'T00:00:00');
   if(isNaN(today)||today<d0) return 0;
 
   var type=loan.interest_type||'simple';
@@ -11449,7 +11478,7 @@ function lnAllocOpenForm(loanId, editAllocId){
     '</div>'+
     '<div class="ln-lbl">Amount (\u20b9) *</div><input class="ln-input ln-mono" id="la-amount" type="number" step="0.01" placeholder="0.00" value="'+(ex?(parseFloat(ex.amount)||''):'')+'" style="margin-bottom:4px;">'+
     '<div class="ln-sub" style="margin-bottom:10px;">Unallocated balance: <b class="ln-mono">'+fmtINR(maxAmount)+'</b></div>'+
-    '<div class="ln-lbl">Effective From *</div><input class="ln-input" id="la-from" type="date" value="'+((ex&&ex.effective_from)||new Date().toISOString().slice(0,10))+'" style="margin-bottom:10px;">'+
+    '<div class="ln-lbl">Effective From *</div><input class="ln-input" id="la-from" type="date" value="'+((ex&&ex.effective_from)||localISO())+'" style="margin-bottom:10px;">'+
     (ex?'<div class="ln-lbl">Reason for change *</div><input class="ln-input" id="la-reason" placeholder="e.g. Re-allocated after tranche 2 disbursement" style="margin-bottom:10px;">':'')+
     '<div class="ln-sub">'+(ex?'Editing keeps history: the old split closes on this date, and a new one starts \u2014 past interest stays correct.':'Allocation amounts must not exceed the loan\'s principal in total.')+'</div>'+
   '</div>';
@@ -11467,7 +11496,7 @@ async function lnAllocSave(loanId, editAllocId){
   if(type==='PROJECT' && !projectId){ toast('Select a project','warning'); return false; }
   var amount=parseFloat(gv('la-amount'))||0;
   if(amount<=0){ toast('Enter a valid amount','warning'); return false; }
-  var effFrom=gv('la-from')||new Date().toISOString().slice(0,10);
+  var effFrom=gv('la-from')||localISO();
   var reason=editAllocId?(gv('la-reason')||'').trim():null;
   if(editAllocId && !reason){ toast('A reason is required when changing an allocation','warning'); return false; }
 
@@ -11521,7 +11550,7 @@ async function lnAllocDelete(allocId){
   if(!reason.trim()){ toast('A reason is required to delete an allocation','warning'); return; }
   var old=LN_ALLOCATIONS.find(function(a){return a.id===allocId;});
   try{
-    await sbUpdate('loan_allocations', allocId, {status:'DELETED', effective_to:new Date().toISOString().slice(0,10)});
+    await sbUpdate('loan_allocations', allocId, {status:'DELETED', effective_to:localISO()});
     await lnAuditWrite('loan_allocations', allocId, 'DELETE', {deleted:old}, reason, null);
     var idx=LN_ALLOCATIONS.findIndex(function(a){return a.id===allocId;});
     if(idx>-1) LN_ALLOCATIONS[idx].status='DELETED';
@@ -11637,7 +11666,7 @@ function lnOpenSettle(loanId){
       entryProjects(LN_PROJECTS_LITE).map(function(p){return '<option value="'+p.id+'">'+(p.name||p.code)+'</option>';}).join('')+
     '</select>'+
     '<div class="ln-sub" style="margin-bottom:10px;">Which project\u2019s cash actually paid this. If no single project funded it, leave as Company level \u2014 no inter-project advances are created in that case.</div>'+
-    '<div class="ln-lbl">Date *</div><input class="ln-input" id="ls-date" type="date" value="'+new Date().toISOString().slice(0,10)+'" style="margin-bottom:10px;">'+
+    '<div class="ln-lbl">Date *</div><input class="ln-input" id="ls-date" type="date" value="'+localISO()+'" style="margin-bottom:10px;">'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">'+
       '<div><div class="ln-lbl">Principal Paid (\u20b9)</div><input class="ln-input ln-mono" id="ls-principal" type="number" step="0.01" placeholder="0.00" oninput="lnSettleRecompute()"></div>'+
       '<div><div class="ln-lbl">Interest Paid (\u20b9)</div><input class="ln-input ln-mono" id="ls-interest" type="number" step="0.01" placeholder="0.00" oninput="lnSettleRecompute()"></div>'+
@@ -11698,7 +11727,7 @@ async function lnSettleSave(loanId){
   if(!lnCanEdit()){toast('No permission','warning');return;}
   var loan=LN_LOANS.find(function(l){return l.id===loanId;});
   if(!loan) return;
-  var date=gv('ls-date')||new Date().toISOString().slice(0,10);
+  var date=gv('ls-date')||localISO();
   var fundingProjectId=gv('ls-fundproj')||null;
   var totalP=parseFloat(gv('ls-principal'))||0, totalI=parseFloat(gv('ls-interest'))||0;
   if(totalP<=0 && totalI<=0){ toast('Enter a principal or interest amount','warning'); return; }
@@ -11902,7 +11931,7 @@ function lnAlloc2InlineForm(loanId, ex){
       '</select></div>'+
       '<div id="la-projwrap" style="display:'+((ex&&ex.type==='OVERHEAD')?'none':'')+';min-width:150px;"><div class="ln-lbl">Project</div><select class="ln-input" id="la-project">'+projOpts+'</select></div>'+
       '<div style="width:120px;"><div class="ln-lbl">Amount</div><input class="ln-input ln-mono" id="la-amount" type="number" step="0.01" placeholder="0.00" value="'+(ex?(parseFloat(ex.amount)||''):'')+'"></div>'+
-      '<div style="width:150px;"><div class="ln-lbl">Effective From</div><input class="ln-input" id="la-from" type="date" value="'+((ex&&ex.effective_from)||new Date().toISOString().slice(0,10))+'"></div>'+
+      '<div style="width:150px;"><div class="ln-lbl">Effective From</div><input class="ln-input" id="la-from" type="date" value="'+((ex&&ex.effective_from)||localISO())+'"></div>'+
       (ex?'<div style="min-width:160px;flex:1;"><div class="ln-lbl">Reason (required)</div><input class="ln-input" id="la-reason" placeholder="Why this change"></div>':'')+
     '</div>'+
     '<div class="ln-sub" style="margin-top:8px;">Unallocated balance: <span class="ln-mono">'+fmtINR(maxAmount)+'</span>'+(ex?' \u00b7 editing keeps history: the old split closes on this date, and a new one starts.':'')+'</div>'+
@@ -11934,7 +11963,7 @@ async function lnAlloc2Delete(allocId){
 function lnAdvanceAccruedInterest(adv){
   var rate=parseFloat(adv.interest_rate)||0;
   if(rate<=0) return 0;
-  var today=new Date().toISOString().slice(0,10);
+  var today=localISO();
   var end=(adv.status==='CLOSED' && adv.closed_date && adv.closed_date<today)?adv.closed_date:today;
   var d1=new Date((adv.date||today)+'T00:00:00'), d2=new Date(end+'T00:00:00');
   var days=Math.max(0, Math.round((d2-d1)/86400000));
@@ -12022,7 +12051,7 @@ function lnAdvOpenSettle(advId){
   document.getElementById('ln-sheet-title').textContent='Record Settlement';
   document.getElementById('ln-sheet-body').innerHTML='<div class="ln-ledger">'+
     '<div class="ln-sub" style="font-size:12.5px;margin-bottom:12px;">'+lnProjectName(a.from_project_id)+' <span class="ln-muted">\u2192</span> '+lnProjectName(a.to_project_id)+'<br>Outstanding: <span class="ln-mono" style="color:var(--text);font-weight:600;">'+fmtINR(out)+'</span></div>'+
-    '<div class="ln-lbl" style="margin-top:0;">Date *</div><input class="ln-input" id="las-date" type="date" value="'+new Date().toISOString().slice(0,10)+'" style="margin-bottom:10px;">'+
+    '<div class="ln-lbl" style="margin-top:0;">Date *</div><input class="ln-input" id="las-date" type="date" value="'+localISO()+'" style="margin-bottom:10px;">'+
     '<div class="ln-lbl">Principal Paid (\u20b9)</div><input class="ln-input ln-mono" id="las-principal" type="number" step="0.01" placeholder="0.00" style="margin-bottom:10px;">'+
     '<div class="ln-lbl">Interest Paid (\u20b9)</div><input class="ln-input ln-mono" id="las-interest" type="number" step="0.01" placeholder="0.00" style="margin-bottom:10px;">'+
     '<div class="ln-sub">Partial settlement is fine \u2014 record whatever was actually paid; the advance stays open with the remaining balance until fully settled.</div>'+
@@ -12036,7 +12065,7 @@ async function lnAdvSaveSettle(advId){
   if(!lnCanEdit()){toast('No permission','warning');return;}
   var a=LN_ADVANCES.find(function(x){return x.id===advId;});
   if(!a) return;
-  var date=gv('las-date')||new Date().toISOString().slice(0,10);
+  var date=gv('las-date')||localISO();
   var p=parseFloat(gv('las-principal'))||0, i=parseFloat(gv('las-interest'))||0;
   if(p<=0 && i<=0){ toast('Enter an amount','warning'); return; }
   var out=lnAdvanceOutstanding(a);
@@ -12434,7 +12463,7 @@ function lnPayExportData(){
 function lnPayExportExcel(){
   var d=lnPayExportData();
   if(d.rows.length<=1){toast('Nothing to export','warning');return;}
-  accExportCSV('Loan_Payments_'+new Date().toISOString().slice(0,10)+'.csv',[[d.title],[''],d.header].concat(d.rows));
+  accExportCSV('Loan_Payments_'+localISO()+'.csv',[[d.title],[''],d.header].concat(d.rows));
 }
 function lnPayExportPDF(){
   var d=lnPayExportData();
@@ -12493,7 +12522,7 @@ function lgBuild(pid, dir){
     return l.direction===dir && (pid==='all' || l.party_id===pid);
   });
   if(!loans.length) return {rows:[], loans:[]};
-  var todayStr=new Date().toISOString().slice(0,10);
+  var todayStr=localISO();
   var ev=[];
 
   loans.forEach(function(l){
@@ -12625,7 +12654,7 @@ function lgExcel(){
   if(!LG_PARTY){toast('Select a party','warning');return;}
   var d=lgExportData();
   if(d.rows.length<=1){toast('Nothing to export','warning');return;}
-  accExportCSV('Loan_Ledger_'+(LG_PARTY==='all'?'All_Parties':lnPartyName(LG_PARTY).replace(/[^a-z0-9]/gi,'_'))+'_'+new Date().toISOString().slice(0,10)+'.csv',
+  accExportCSV('Loan_Ledger_'+(LG_PARTY==='all'?'All_Parties':lnPartyName(LG_PARTY).replace(/[^a-z0-9]/gi,'_'))+'_'+localISO()+'.csv',
     [[d.title],[''],d.header].concat(d.rows));
 }
 function lgPDF(){
@@ -12840,7 +12869,7 @@ function lnOpenLoan(dir, editId){
       elig.map(function(p){return '<option value="'+p.id+'"'+((ex&&ex.party_id===p.id)?' selected':'')+'>'+p.name+'</option>';}).join('')+
       '<option value="__new__">+ Add new party\u2026</option></select>'+
     '<label class="flbl">Principal Amount (&#8377;) *</label><input class="finp" id="ll-principal" type="number" step="0.01" placeholder="0.00" value="'+(ex?(parseFloat(ex.principal)||''):'')+'">'+
-    '<label class="flbl">Date *</label><input class="finp" id="ll-date" type="date" value="'+((ex&&ex.start_date)||new Date().toISOString().slice(0,10))+'">'+
+    '<label class="flbl">Date *</label><input class="finp" id="ll-date" type="date" value="'+((ex&&ex.start_date)||localISO())+'">'+
     '<label class="flbl">Interest Rate (% p.a.)</label><input class="finp" id="ll-rate" type="number" step="0.01" placeholder="0 for interest-free" value="'+(ex?(parseFloat(ex.interest_rate)||''):'')+'" oninput="lnUpdatePaymentType()">'+
     '<label class="flbl">Payment Type</label><select class="fsel" id="ll-paytype" onchange="lnUpdatePaymentType()">'+
       '<option value="emi"'+((ex&&(ex.payment_type||(ex.interest_type==='emi'?'emi':'anytime'))==='emi')?' selected':'')+'>Monthly EMI Payment</option>'+
@@ -13092,7 +13121,7 @@ function lnAllocatePayment(pid, dir, amount, asOn){
 
 function lnPreviewPayment(pid,dir){
   var amt=parseFloat(gv('lpt-amount'))||0;
-  var asOn=gv('lpt-date')||new Date().toISOString().slice(0,10);
+  var asOn=gv('lpt-date')||localISO();
   lnUpdateDueHeader(pid,dir,asOn);
   var box=document.getElementById('lpt-alloc'); if(!box)return;
   if(amt<=0){ box.innerHTML='<div style="font-size:10.5px;color:var(--text3);">Enter an amount to see how it will be applied.</div>'; return; }
@@ -13146,7 +13175,7 @@ function lnOpenPartyTxn(pid, dir){
     '</div>'+
     '<label class="flbl">Amount (&#8377;) *</label><input class="finp" id="lpt-amount" type="number" step="0.01" placeholder="0.00" value="'+((out+due)>0.5?(out+due).toFixed(2):'')+'" oninput="lnPreviewPayment(\''+pid+'\',\''+dir+'\')">'+
     '<div id="lpt-alloc" style="background:var(--bg);color:var(--text);border-radius:8px;padding:8px 10px;margin-bottom:10px;"></div>'+
-    '<label class="flbl">Payment Date *</label><input class="finp" id="lpt-date" type="date" value="'+new Date().toISOString().slice(0,10)+'" onchange="lnPreviewPayment(\''+pid+'\',\''+dir+'\')">'+
+    '<label class="flbl">Payment Date *</label><input class="finp" id="lpt-date" type="date" value="'+localISO()+'" onchange="lnPreviewPayment(\''+pid+'\',\''+dir+'\')">'+
     '<label class="flbl">Mode</label>'+lnModeOptionsHtml('lpt-mode')+
     '<label class="flbl">Reference / Cheque / UTR No.</label><input class="finp" id="lpt-ref" placeholder="e.g. UTR123456789">'+
     '<label class="flbl">Remarks</label><input class="finp" id="lpt-remarks">';
@@ -13164,7 +13193,7 @@ async function lnSavePartyTxn(pid,dir){
   var mode=gv('lpt-mode')||'Bank';
   var modeEmp=gv('lpt-mode-emp')||null;
   if(lnIsEmpMode(mode)&&!modeEmp){toast('Select the employee who holds the money','warning');return;}
-  var date=gv('lpt-date')||new Date().toISOString().slice(0,10);
+  var date=gv('lpt-date')||localISO();
   var a=lnAllocatePayment(pid,dir,amt,date);
   if(!a.rows.length){ toast('Nothing outstanding to apply this against as on '+fmtDate(date),'warning'); return; }
   if(a.unallocated>0.5 && !confirm(fmtINR(a.unallocated)+' exceeds what is due and will not be recorded. Continue with '+fmtINR(amt-a.unallocated)+'?')) return;
@@ -13359,7 +13388,7 @@ function lnOpenTxn(loanId,type){
         '<div style="font-size:10px;color:var(--text3);margin-top:4px;">'+(parseFloat(loan.interest_rate)||0)+'% p.a. \u00b7 '+(LN_INT_TYPES[loan.interest_type||'simple']||'Simple Interest')+', on the reducing balance from '+fmtDate(loan.start_date)+'.</div>':'')+
     '</div>'+
     '<label class="flbl">Amount (&#8377;) *</label><input class="finp" id="lt-amount" type="number" step="0.01" placeholder="0.00" value="'+(isInt&&st.intDue>0.5?st.intDue.toFixed(2):'')+'">'+
-    '<label class="flbl">Date *</label><input class="finp" id="lt-date" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input class="finp" id="lt-date" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Mode</label>'+lnModeOptionsHtml('lt-mode')+
     '<label class="flbl">Reference</label><input class="finp" id="lt-ref">'+
     '<label class="flbl">Remarks</label><input class="finp" id="lt-remarks">'+
@@ -13466,7 +13495,7 @@ function lnOpenPartPayment(loanId){
       '<b>'+lnPartyName(loan.party_id)+'</b><br>Outstanding principal: <b>'+fmtINR(st.outstanding)+'</b>'+
     '</div>'+
     '<label class="flbl">Amount (\u20b9) *</label><input class="finp" id="lp2-amount" type="number" step="0.01" placeholder="0.00">'+
-    '<label class="flbl">Date *</label><input class="finp" id="lp2-date" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input class="finp" id="lp2-date" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Mode</label>'+lnModeOptionsHtml('lp2-mode')+
     '<label class="flbl">Reference</label><input class="finp" id="lp2-ref">'+
     '<label class="flbl">Remarks</label><input class="finp" id="lp2-remarks">'+
@@ -13486,7 +13515,7 @@ async function lnSavePartPayment(loanId){
   if(amt>st.outstanding+0.005){
     if(!confirm('This part payment of '+fmtINR(amt)+' exceeds the outstanding principal of '+fmtINR(st.outstanding)+'. Continue anyway?')) return;
   }
-  var date=gv('lp2-date')||new Date().toISOString().slice(0,10);
+  var date=gv('lp2-date')||localISO();
   var mode=gv('lp2-mode')||'Bank';
   var modeEmp=gv('lp2-mode-emp')||null;
   if(lnIsEmpMode(mode)&&!modeEmp){toast('Select the employee who holds the money','warning');return;}
@@ -13529,7 +13558,7 @@ function lnOpenForeclosure(loanId){
       '<div><label class="flbl">Principal (\u20b9)</label><input class="finp" id="lf-principal" type="number" step="0.01" value="'+st.outstanding.toFixed(2)+'"></div>'+
       '<div><label class="flbl">Interest (\u20b9)</label><input class="finp" id="lf-interest" type="number" step="0.01" value="'+st.intDue.toFixed(2)+'"></div>'+
     '</div>'+
-    '<label class="flbl">Date *</label><input class="finp" id="lf-date" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input class="finp" id="lf-date" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Mode</label>'+lnModeOptionsHtml('lf-mode')+
     '<label class="flbl">Reference</label><input class="finp" id="lf-ref">'+
     '<label class="flbl">Remarks</label><input class="finp" id="lf-remarks">'+
@@ -13547,7 +13576,7 @@ async function lnSaveForeclosure(loanId,pfx){
   var principal=parseFloat(gv(pfx+'-principal'))||0, interest=parseFloat(gv(pfx+'-interest'))||0;
   if(principal<=0 && interest<=0){toast('Enter a valid amount','warning');return;}
   if(!confirm((pfx==='fs'?'Settle and close this loan? ':'Foreclose this loan? ')+'This marks it as closed and cannot be undone from here.')) return;
-  var date=gv(pfx+'-date')||new Date().toISOString().slice(0,10);
+  var date=gv(pfx+'-date')||localISO();
   var mode=gv(pfx+'-mode')||'Bank';
   var modeEmp=gv(pfx+'-mode-emp')||null;
   if(lnIsEmpMode(mode)&&!modeEmp){toast('Select the employee who holds the money','warning');return;}
@@ -13614,7 +13643,7 @@ function lnOpenFinalSettlement(loanId){
       '<div><label class="flbl">Towards principal (\u20b9)</label><input class="finp" id="fs-principal" type="number" step="0.01"></div>'+
       '<div><label class="flbl">Towards interest (\u20b9)</label><input class="finp" id="fs-interest" type="number" step="0.01"></div>'+
     '</div>'+
-    '<label class="flbl">Date *</label><input class="finp" id="fs-date" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input class="finp" id="fs-date" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Mode</label>'+lnModeOptionsHtml('fs-mode')+
     '<label class="flbl">Reference</label><input class="finp" id="fs-ref">'+
     '<label class="flbl">Remarks</label><input class="finp" id="fs-remarks">'+
@@ -13637,7 +13666,7 @@ function lnOpenPenaltyPayment(loanId){
   document.getElementById('ln-sheet-body').innerHTML=
     '<div style="font-size:12px;color:var(--text3);margin-bottom:10px;">'+lnPartyName(loan.party_id)+'</div>'+
     '<label class="flbl">Amount (\u20b9) *</label><input class="finp" id="lpen-amount" type="number" step="0.01" placeholder="0.00">'+
-    '<label class="flbl">Date *</label><input class="finp" id="lpen-date" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input class="finp" id="lpen-date" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Mode</label>'+lnModeOptionsHtml('lpen-mode')+
     '<label class="flbl">Reference</label><input class="finp" id="lpen-ref">'+
     '<label class="flbl">Remarks</label><input class="finp" id="lpen-remarks" placeholder="e.g. Late payment for March EMI">'+
@@ -13653,7 +13682,7 @@ async function lnSavePenaltyPayment(loanId){
   var isTaken=(loan.direction==='taken');
   var amt=parseFloat(gv('lpen-amount'))||0;
   if(amt<=0){toast('Enter a valid amount','warning');return;}
-  var date=gv('lpen-date')||new Date().toISOString().slice(0,10);
+  var date=gv('lpen-date')||localISO();
   var mode=gv('lpen-mode')||'Bank';
   var modeEmp=gv('lpen-mode-emp')||null;
   if(lnIsEmpMode(mode)&&!modeEmp){toast('Select the employee who holds the money','warning');return;}
@@ -13685,13 +13714,13 @@ function lnComputeNextEmiDate(loanId, loan){
     var base=loan.start_date?new Date(loan.start_date+'T00:00:00'):new Date();
     if(isNaN(base)) base=new Date();
     var next=new Date(base.getFullYear(), base.getMonth()+1, base.getDate());
-    return next.toISOString().slice(0,10);
+    return localISO(next);
   }
   var latest=txns.reduce(function(a,b){return (String(a.date)>String(b.date))?a:b;});
   var base2=new Date(String(latest.date)+'T00:00:00');
   if(isNaN(base2)) base2=new Date();
   var next2=new Date(base2.getFullYear(), base2.getMonth()+1, base2.getDate());
-  return next2.toISOString().slice(0,10);
+  return localISO(next2);
 }
 
 function lnOpenEmiPayment(loanId){
@@ -13756,7 +13785,7 @@ async function lnSaveEmiPayment(loanId){
   var principal=parseFloat(gv('le-principal'))||0, interest=parseFloat(gv('le-interest'))||0;
   if(emi<=0){ toast('Enter a valid EMI amount','warning'); return; }
   if(Math.abs((principal+interest)-emi)>0.02){ toast('Principal + Interest must equal the EMI amount','warning'); return; }
-  var date=gv('le-date')||new Date().toISOString().slice(0,10);
+  var date=gv('le-date')||localISO();
   var mode=gv('le-mode')||'Bank';
   var modeEmp=gv('le-mode-emp')||null;
   if(lnIsEmpMode(mode)&&!modeEmp){toast('Select the employee who holds the money','warning');return;}
@@ -13851,7 +13880,7 @@ function lnExportData(){
 function lnExportExcel(){
   var d=lnExportData();
   if(d.rows.length<=1){toast('Nothing to export','warning');return;}
-  accExportCSV(d.title.replace(/ /g,'_')+'_'+new Date().toISOString().slice(0,10)+'.csv',[[d.title],[''],d.header].concat(d.rows));
+  accExportCSV(d.title.replace(/ /g,'_')+'_'+localISO()+'.csv',[[d.title],[''],d.header].concat(d.rows));
 }
 function lnExportPDF(){
   var d=lnExportData();
@@ -13909,7 +13938,7 @@ function ohRender(){
   var thisYear=new Date().getFullYear();
   var ytd=OH_LIST.filter(function(x){return (x.date||'').slice(0,4)==String(thisYear);})
     .reduce(function(s,x){return s+gross(x);},0);
-  var thisMonth=new Date().toISOString().slice(0,7);
+  var thisMonth=localISO().slice(0,7);
   var mtd=OH_LIST.filter(function(x){return (x.date||'').slice(0,7)===thisMonth;})
     .reduce(function(s,x){return s+gross(x);},0);
 
@@ -13956,7 +13985,7 @@ function ohOpenEntry(){
   var foot=document.getElementById('oh-sheet-foot');
   document.getElementById('oh-sheet-title').textContent='New Overhead Expense';
   body.innerHTML=
-    '<div class="fgrp"><label class="flbl">Date</label><input id="oh-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'+
+    '<div class="fgrp"><label class="flbl">Date</label><input id="oh-date" class="finp" type="date" value="'+localISO()+'"></div>'+
     '<div class="fgrp"><label class="flbl">Category</label><select id="oh-cat" class="fsel">'+
       OH_CATS.map(function(c){return '<option value="'+c+'">'+c+'</option>';}).join('')+'</select></div>'+
     '<div class="fgrp"><label class="flbl">Description</label><input id="oh-desc" class="finp" placeholder="e.g. Annual audit fees FY 2025-26"></div>'+
@@ -14046,7 +14075,7 @@ async function ohSave(){
   var itcEl=document.getElementById('oh-itc');
   var itcOk=itcEl?itcEl.checked:true;
   var rec={
-    date:gv('oh-date')||new Date().toISOString().slice(0,10),
+    date:gv('oh-date')||localISO(),
     category:gv('oh-cat'), description:gv('oh-desc')||null,
     party_name:gv('oh-party')||null, amount:amt,
     gst_amount:gstAmt, gst_rate:parseFloat(gv('oh-gstrate'))||0, itc_claimable:itcOk,
@@ -14154,7 +14183,7 @@ function ohExportData(){
 function ohExportExcel(){
   if(!OH_LIST.length){toast('Nothing to export','warning');return;}
   var d=ohExportData();
-  accExportCSV('Company_Overheads_'+new Date().toISOString().slice(0,10)+'.csv',[['Company Overheads'],[''],d.header].concat(d.rows));
+  accExportCSV('Company_Overheads_'+localISO()+'.csv',[['Company Overheads'],[''],d.header].concat(d.rows));
 }
 function ohExportPDF(){
   if(!OH_LIST.length){toast('Nothing to export','warning');return;}
@@ -14446,7 +14475,7 @@ function tpmRenderLoanWindow(preselectPartyId){
     '</select>'+
     (!elig.length?'<div style="font-size:10px;color:#E65100;margin:-6px 0 8px;">No lender on file yet \u2014 pick "+ Add New Lender" above to create one now.</div>':'')+
     '<label class="flbl">Principal Amount (\u20b9) *</label><input class="finp" id="ll-principal" type="number" step="0.01" placeholder="0.00">'+
-    '<label class="flbl">Date *</label><input class="finp" id="ll-date" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input class="finp" id="ll-date" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Interest Rate (% p.a.)</label><input class="finp" id="ll-rate" type="number" step="0.01" placeholder="0 for interest-free" oninput="lnUpdatePaymentType()">'+
     '<label class="flbl">Payment Type</label><select class="fsel" id="ll-paytype" onchange="lnUpdatePaymentType()">'+
       '<option value="emi">Monthly EMI Payment</option>'+
@@ -14649,7 +14678,7 @@ function tpmOpenTransfer(id){
       '<option value="">Yard / Unassigned</option>'+
       entryProjects(TPM_PROJECTS_LITE, x.current_project_id).map(function(p){return '<option value="'+p.id+'"'+(x.current_project_id===p.id?' selected':'')+'>'+(p.name||p.code)+'</option>';}).join('')+
     '</select></div>'+
-    '<div class="fgrp"><label class="flbl">Date *</label><input id="tpmx-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'+
+    '<div class="fgrp"><label class="flbl">Date *</label><input id="tpmx-date" class="finp" type="date" value="'+localISO()+'"></div>'+
     '<div class="fgrp"><label class="flbl">Remarks</label><input id="tpmx-remarks" class="finp" placeholder="e.g. Moved for foundation work"></div>';
   document.getElementById('tpmx-sheet-foot').innerHTML=
     '<button class="btn btn-outline" onclick="closeSheet(\'ov-tpmx\',\'sh-tpmx\')">Cancel</button>'+
@@ -14662,7 +14691,7 @@ async function tpmSaveTransfer(id){
   var x=TPM_LIST.find(function(a){return a.id===id;});
   if(!x) return;
   var toProjectId=gv('tpmx-project')||null;
-  var date=gv('tpmx-date')||new Date().toISOString().slice(0,10);
+  var date=gv('tpmx-date')||localISO();
   var remarks=(document.getElementById('tpmx-remarks')||{value:''}).value.trim()||null;
   var fromProjectId=x.current_project_id||null;
   if(fromProjectId===toProjectId){ toast('Already assigned there','warning'); return; }
@@ -14737,7 +14766,7 @@ async function accAutoPost(opts){
       }
     var vou_no=prefix+'-AUTO-'+String(Date.now()).slice(-7);
     var res = await sbInsert('vouchers',{
-      vou_no:vou_no, voucher_no:vou_no, type:opts.type, date:opts.date||new Date().toISOString().slice(0,10),
+      vou_no:vou_no, voucher_no:vou_no, type:opts.type, date:opts.date||localISO(),
       party_name:opts.partyName||null, debit_account:debitId, credit_account:creditId,
       amount:opts.amount, narration:opts.narration||null,
       source_type:opts.sourceType||null, source_id:opts.sourceId||null, auto_posted:true
@@ -16173,7 +16202,7 @@ function accVouchersExportData(){
 function accVouchersExcel(){
   if(!ACC_VOUCHERS.length){toast('No vouchers to export','warning');return;}
   var d=accVouchersExportData();
-  accExportCSV('Vouchers_'+new Date().toISOString().slice(0,10)+'.csv',[['Voucher Register'],[''],d.header].concat(d.rows));
+  accExportCSV('Vouchers_'+localISO()+'.csv',[['Voucher Register'],[''],d.header].concat(d.rows));
 }
 function accVouchersPDF(){
   if(!ACC_VOUCHERS.length){toast('No vouchers to export','warning');return;}
@@ -16250,7 +16279,7 @@ function accReportExportData(which){
 function accReportExcel(which){
   var d=accReportExportData(which);
   if(!d){toast('Nothing to export','warning');return;}
-  accExportCSV(d.title.replace(/[^a-z0-9]/gi,'_')+'_'+new Date().toISOString().slice(0,10)+'.csv',[[d.title],[''],d.header].concat(d.rows));
+  accExportCSV(d.title.replace(/[^a-z0-9]/gi,'_')+'_'+localISO()+'.csv',[[d.title],[''],d.header].concat(d.rows));
 }
 function accReportPDF(which){
   var d=accReportExportData(which);
@@ -16498,7 +16527,7 @@ function accPersonalTab(){
   var thisYear=String(new Date().getFullYear());
   var ytd=rows.filter(function(v){return String(v.date||'').slice(0,4)===thisYear;})
     .reduce(function(s,v){return s+(parseFloat(v.amount)||0);},0);
-  var thisMonth=new Date().toISOString().slice(0,7);
+  var thisMonth=localISO().slice(0,7);
   var mtd=rows.filter(function(v){return String(v.date||'').slice(0,7)===thisMonth;})
     .reduce(function(s,v){return s+(parseFloat(v.amount)||0);},0);
 
@@ -16556,7 +16585,7 @@ function accOpenPersonalVoucher(){
   openSheet('ov-acc','sh-acc');
   document.getElementById('acc-sheet-title').textContent='New Personal Sale';
   document.getElementById('acc-sheet-body').innerHTML=
-    '<label class="flbl">Date *</label><input class="finp" id="ps-date" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input class="finp" id="ps-date" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Party / Buyer</label><input class="finp" id="ps-party" placeholder="Name">'+
     '<label class="flbl">Amount (&#8377;) *</label><input class="finp" id="ps-amount" type="number" placeholder="0">'+
     '<label class="flbl">Narration</label><textarea class="ftxt" id="ps-narration" placeholder="What was sold"></textarea>'+
@@ -16598,7 +16627,7 @@ function accPersonalExportData(){
 function accPersonalExcel(){
   var d=accPersonalExportData();
   if(d.rows.length<=1){toast('Nothing to export','warning');return;}
-  accExportCSV('Personal_Sales_'+new Date().toISOString().slice(0,10)+'.csv',[['Personal Sales (Private)'],[''],d.header].concat(d.rows));
+  accExportCSV('Personal_Sales_'+localISO()+'.csv',[['Personal Sales (Private)'],[''],d.header].concat(d.rows));
 }
 function accPersonalPDF(){
   var d=accPersonalExportData();
@@ -17119,7 +17148,7 @@ function accTdsExcel(){
   var d=accTdsExportData();
   if(!d){toast('Open the TDS tab first','info');return;}
   if(d.rows.length<=1){toast('Nothing to export','warning');return;}
-  accExportCSV('TDS_'+new Date().toISOString().slice(0,10)+'.csv',[[d.title],[''],d.header].concat(d.rows));
+  accExportCSV('TDS_'+localISO()+'.csv',[[d.title],[''],d.header].concat(d.rows));
 }
 function accTdsPDF(){
   var d=accTdsExportData();
@@ -17230,7 +17259,7 @@ function accOpenVoucher(){
   document.getElementById('acc-sheet-title').textContent='New Voucher';
   document.getElementById('acc-sheet-body').innerHTML=
     '<label class="flbl">Voucher Type *</label><select class="fsel" id="vou-type">'+VOU_TYPES.map(function(t){return '<option>'+t+'</option>';}).join('')+'</select>'+
-    '<label class="flbl">Voucher Date *</label><input class="finp" id="vou-date" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Voucher Date *</label><input class="finp" id="vou-date" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Party Name</label><input class="finp" id="vou-party" placeholder="Party / vendor name">'+
     '<label class="flbl">Debit Account</label><select class="fsel" id="vou-debit"><option value="">Select account...</option>'+ACC_ACCOUNTS.map(function(a){return '<option value="'+a.id+'">'+a.code+' - '+a.name+'</option>';}).join('')+'</select>'+
     '<label class="flbl">Credit Account</label><select class="fsel" id="vou-credit"><option value="">Select account...</option>'+ACC_ACCOUNTS.map(function(a){return '<option value="'+a.id+'">'+a.code+' - '+a.name+'</option>';}).join('')+'</select>'+
@@ -19685,7 +19714,7 @@ function salOpenPayment(recordId, empName, netPayable){
       '</div>'
     :'')+
     '<label class="flbl">Payment Date *</label>'+
-    '<input id="sal-pay-date" class="finp" type="date" value="'+(already||new Date().toISOString().slice(0,10))+'">'+
+    '<input id="sal-pay-date" class="finp" type="date" value="'+(already||localISO())+'">'+
     '<label class="flbl">Payment Reference / UTR No.</label>'+
     '<input id="sal-pay-ref" class="finp" placeholder="e.g. UTR123456, NEFT/001..." value="'+(rec.payment_ref||'')+'">'+
     '<input type="hidden" id="sal-pay-rid" value="'+recordId+'">';
@@ -20463,8 +20492,8 @@ function annDownloadPDF(){
 
 
 </script>
-<script src="js/registry.js?v=20261230c"></script>
-<script src="js/employee.js?v=20261230c"></script>
-<script src="js/projects.js?v=20261230c"></script>
-<script src="js/finance.js?v=20261230c"></script>
+<script src="js/registry.js?v=20261231a"></script>
+<script src="js/employee.js?v=20261231a"></script>
+<script src="js/projects.js?v=20261231a"></script>
+<script src="js/finance.js?v=20261231a"></script>
 </html>

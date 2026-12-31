@@ -1588,7 +1588,7 @@ function jmOpenAdd(itemId,boqQty,unit,editJM){
   if(editJM)usedQty-=parseFloat(editJM.jm_qty)||0;
   var remaining=(boqQty||0)-usedQty;var jmNum=editJM?editJM.jm_number:iJMs.length+1;
   document.getElementById('jm-sheet-title').textContent=editJM?'Edit JM-'+jmNum:'New JM-'+jmNum;
-  document.getElementById('jm-sheet-body').innerHTML='<div style="background:var(--bg);border-radius:12px;padding:10px 14px;margin-bottom:12px;"><div style="font-size:11px;font-weight:800;color:#283593;">JM-'+jmNum+'</div><div style="font-size:18px;font-weight:900;color:#283593;">Balance: '+remaining.toFixed(3).replace(/\.?0+$/,'')+' '+unit+'</div></div><div class="g2"><div><label class="flbl">Date *</label><input id="jm-f-date" class="finp" type="date" value="'+(editJM?editJM.date:new Date().toISOString().slice(0,10))+'"></div><div><label class="flbl">Qty *</label><input id="jm-f-qty" class="finp" type="number" step="0.001" value="'+(editJM?editJM.jm_qty:'')+'"></div></div><label class="flbl">Reference</label><input id="jm-f-ref" class="finp" value="'+(editJM&&editJM.reference?editJM.reference:'')+'">';
+  document.getElementById('jm-sheet-body').innerHTML='<div style="background:var(--bg);border-radius:12px;padding:10px 14px;margin-bottom:12px;"><div style="font-size:11px;font-weight:800;color:#283593;">JM-'+jmNum+'</div><div style="font-size:18px;font-weight:900;color:#283593;">Balance: '+remaining.toFixed(3).replace(/\.?0+$/,'')+' '+unit+'</div></div><div class="g2"><div><label class="flbl">Date *</label><input id="jm-f-date" class="finp" type="date" value="'+(editJM?editJM.date:localISO())+'"></div><div><label class="flbl">Qty *</label><input id="jm-f-qty" class="finp" type="number" step="0.001" value="'+(editJM?editJM.jm_qty:'')+'"></div></div><label class="flbl">Reference</label><input id="jm-f-ref" class="finp" value="'+(editJM&&editJM.reference?editJM.reference:'')+'">';
   document.getElementById('jm-sheet-foot').innerHTML='<button class="btn btn-outline" onclick="closeSheet(\'ov-jm\',\'sh-jm\')">Cancel</button><button class="btn" style="background:#283593;color:white;" onclick="jmSave(\''+itemId+'\','+boqQty+',\''+unit+'\','+(editJM?'\''+editJM.id+'\'':'null')+','+jmNum+')">&#10003; '+(editJM?'Save':'Add')+'</button>';
   openSheet('ov-jm','sh-jm');
 }
@@ -1641,7 +1641,7 @@ function jmCompleteAllPrompt(){
       (pending.length>50?'<div style="padding:6px;font-size:10px;color:var(--text3);text-align:center;">…and '+(pending.length-50)+' more</div>':'')+
     '</div>'+
     '<label style="font-size:11px;font-weight:800;color:var(--text);display:block;margin-bottom:4px;">Date for these JMs</label>'+
-    '<input type="date" id="jm-cmpl-date" value="'+new Date().toISOString().slice(0,10)+'" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;margin-bottom:8px;font-family:Nunito,sans-serif;">'+
+    '<input type="date" id="jm-cmpl-date" value="'+localISO()+'" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;margin-bottom:8px;font-family:Nunito,sans-serif;">'+
     '<label style="font-size:11px;font-weight:800;color:var(--text);display:block;margin-bottom:4px;">Reference (optional)</label>'+
     '<input type="text" id="jm-cmpl-ref" placeholder="e.g. Final measurement" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;margin-bottom:8px;font-family:Nunito,sans-serif;">'+
     '<label style="font-size:11px;font-weight:800;color:#C62828;display:block;margin-bottom:4px;">Re-enter your login password to confirm *</label>'+
@@ -1687,7 +1687,7 @@ async function jmCompleteAllConfirm(){
     if(!vr||!vr.access_token){ setMsg('Password is incorrect'); if(go){go.disabled=false;go.style.opacity='1';} return; }
   }catch(e){ setMsg('Password is incorrect'); if(go){go.disabled=false;go.style.opacity='1';} return; }
 
-  var date=(document.getElementById('jm-cmpl-date')||{}).value||new Date().toISOString().slice(0,10);
+  var date=(document.getElementById('jm-cmpl-date')||{}).value||localISO();
   var ref=(document.getElementById('jm-cmpl-ref')||{}).value||'Bulk completion';
 
   var ok=0, failed=0;
@@ -2217,7 +2217,7 @@ async function planTurnkeyConfirm(){
     if(!vr||!vr.access_token){ setMsg('Password is incorrect'); if(go){go.disabled=false;go.style.opacity='1';} return; }
   }catch(e){ setMsg('Password is incorrect'); if(go){go.disabled=false;go.style.opacity='1';} return; }
 
-  var today=new Date().toISOString().slice(0,10);
+  var today=localISO();
   var combinedItemRows=window._planCombinedItemRows||[];
 
   // Create the group header first
@@ -2653,7 +2653,7 @@ async function planSaveRes(subId,itemId){
       boq_subitem_id:subId||null,
       jm_id:primaryJmId,
       jm_links:jmLinks.length?JSON.stringify(jmLinks):null,
-      date:new Date().toISOString().slice(0,10),
+      date:localISO(),
       exec_type:'planned',
       party_name:name,qty:qty,unit:unit,rate:rate,
       resource_category:cat
@@ -2780,7 +2780,7 @@ function execRefreshPanCache(cb){
     if(typeof cb==='function') cb();
   }).catch(function(){}).finally(function(){ EXEC_PAN_CACHE_LOADING=false; });
 }
-var WA_DAILY_DATE=new Date().toISOString().slice(0,10); // selected date for daily progress view
+var WA_DAILY_DATE=localISO(); // selected date for daily progress view
 var WA_DAILY_SUBTAB='boq'; // 'boq' | 'scope' — which Daily Progress sub-view is active
 var WA_SUBTAB='orders'; // allot | allotted | daily | bills | orders
 
@@ -3353,7 +3353,7 @@ function rrCombinedPrompt(){
       '<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:var(--bg);"><th style="padding:4px 6px;width:24px;"></th><th style="padding:4px 6px;text-align:left;font-size:9.5px;">Code</th><th style="padding:4px 6px;text-align:left;font-size:9.5px;">Item</th><th style="padding:4px 6px;text-align:right;font-size:9.5px;">Qty to raise</th></tr></thead><tbody>'+listHtml+'</tbody></table>'+
     '</div>'+
     '<label style="font-size:11px;font-weight:800;color:var(--text);display:block;margin-bottom:4px;">Required Date *</label>'+
-    '<input type="date" id="rr-cmb-date" value="'+new Date().toISOString().slice(0,10)+'" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;margin-bottom:8px;font-family:Nunito,sans-serif;">'+
+    '<input type="date" id="rr-cmb-date" value="'+localISO()+'" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;margin-bottom:8px;font-family:Nunito,sans-serif;">'+
     '<label style="font-size:11px;font-weight:800;color:var(--text);display:block;margin-bottom:4px;">Purpose / Remarks</label>'+
     '<textarea id="rr-cmb-remarks" rows="2" placeholder="Applies to all requisitions raised" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;margin-bottom:8px;font-family:Nunito,sans-serif;"></textarea>'+
     '<label style="font-size:11px;font-weight:800;color:var(--text);display:block;margin-bottom:4px;">Requested By</label>'+
@@ -3481,7 +3481,7 @@ function rrOpenGroupPrompt(groupId){
       '<table style="width:100%;border-collapse:collapse;"><thead><tr style="background:var(--bg);"><th style="padding:4px 6px;text-align:left;font-size:9.5px;">Code</th><th style="padding:4px 6px;text-align:left;font-size:9.5px;">Item</th><th style="padding:4px 6px;text-align:right;font-size:9.5px;">Qty to raise</th></tr></thead><tbody>'+listHtml+'</tbody></table>'+
     '</div>'+
     '<label style="font-size:11px;font-weight:800;color:var(--text);display:block;margin-bottom:4px;">Required Date *</label>'+
-    '<input type="date" id="rr-grp-date" value="'+new Date().toISOString().slice(0,10)+'" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;margin-bottom:8px;font-family:Nunito,sans-serif;">'+
+    '<input type="date" id="rr-grp-date" value="'+localISO()+'" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;margin-bottom:8px;font-family:Nunito,sans-serif;">'+
     '<label style="font-size:11px;font-weight:800;color:var(--text);display:block;margin-bottom:4px;">Purpose / Remarks</label>'+
     '<textarea id="rr-grp-remarks" rows="2" style="width:100%;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;margin-bottom:8px;font-family:Nunito,sans-serif;"></textarea>'+
     '<label style="font-size:11px;font-weight:800;color:var(--text);display:block;margin-bottom:4px;">Requested By</label>'+
@@ -3773,7 +3773,7 @@ async function rrGroupOpenAllotForm(groupId){
       '</div>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">'+
-      '<div><label class="flbl">Start Date</label><input id="rr-grp-allot-start" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'+
+      '<div><label class="flbl">Start Date</label><input id="rr-grp-allot-start" class="finp" type="date" value="'+localISO()+'"></div>'+
       '<div><label class="flbl">End Date</label><input id="rr-grp-allot-end" class="finp" type="date"></div>'+
     '</div>'+
     '<div style="margin-bottom:8px;"><label class="flbl">Scope / Terms</label>'+
@@ -3886,7 +3886,7 @@ async function rrGroupAllotByResources(groupId,group,giItems,ctx){
     var gids=Array.from(new Set(cgRes.map(function(r){return r.combined_plan_group_id;})));
     if(await cgAllottedByItem(gids)){ alert('This group has already been allotted by BOQ item rate / lumpsum, so its resources can\'t be allotted separately.\n\nDelete that allotment first if you want to allot by resources instead.'); return; }
   }catch(e){ toast('Could not check existing allotments: '+e.message+' — nothing saved','error'); return; }
-  var batchId='rr-combined-batch-'+Date.now(), today=new Date().toISOString().slice(0,10), ok=0, failed=0;
+  var batchId='rr-combined-batch-'+Date.now(), today=localISO(), ok=0, failed=0;
   for(var i=0;i<cgRes.length;i++){
     var r=cgRes[i];
     try{
@@ -3991,7 +3991,7 @@ async function rrGroupAllotConfirm(groupId){
   }
 
   var batchId='rr-combined-batch-'+Date.now();
-  var today=new Date().toISOString().slice(0,10);
+  var today=localISO();
   var ok=0, failed=0;
   for(var i=0;i<giItems.length;i++){
     var ri=giItems[i];
@@ -4215,7 +4215,7 @@ function rrOpenForm(itemId, planResId, partyName, partyType, maxQty, unit, projI
       '<div style="font-size:10px;color:var(--text3);">Max qty available: '+maxQty+' '+(unit||'')+'</div>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">'+
-      '<div><label class="flbl">Required Date *</label><input id="rr-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'+
+      '<div><label class="flbl">Required Date *</label><input id="rr-date" class="finp" type="date" value="'+localISO()+'"></div>'+
       '<div><label class="flbl">Qty Required *</label>'+
         '<div style="display:flex;gap:6px;align-items:center;">'+
           '<input id="rr-qty" class="finp" type="number" step="0.001" max="'+maxQty+'" placeholder="max '+maxQty+'" style="flex:1;">'+
@@ -4343,7 +4343,7 @@ async function rrAllot(rrId, projId){
       project_id:projId,
       boq_item_id:rr.boq_item_id,
       boq_exec_resource_id:rr.plan_res_id,
-      date:new Date().toISOString().slice(0,10),
+      date:localISO(),
       exec_type:rr.party_type,
       party_name:rr.party_name,
       qty:rr.qty,
@@ -5029,7 +5029,7 @@ async function execSaveMultiAllot(projId){
         boq_item_id:planRes.boq_item_id||s.itemId||null,
         boq_subitem_id:planRes.boq_subitem_id||null,
         boq_exec_resource_id:s.resId,
-        date:new Date().toISOString().slice(0,10),
+        date:localISO(),
         exec_type:partyType,
         party_name:partyName,
         qty:s.qty,
@@ -5393,7 +5393,7 @@ async function execSaveAllot(itemId, projId){
         boq_item_id: s.planRes.boq_item_id||null,
         boq_subitem_id: s.planRes.boq_subitem_id||null,
         boq_exec_resource_id: s.resId,
-        date: new Date().toISOString().slice(0,10),
+        date: localISO(),
         exec_type: s.type,
         party_name: s.party,
         qty: s.qty, unit: s.unit, rate: s.rate,
@@ -5747,7 +5747,7 @@ function generateCombinedDoc(allots,title,col,tbg){
     var projSel=document.getElementById('proj-mod-sel');
     if(projSel&&projSel.selectedIndex>=0) proj={name:projSel.options[projSel.selectedIndex].text};
   }
-  var co=COMPANY_DATA||{};var inr=function(n){return "\u20b9"+Number(n||0).toLocaleString("en-IN");};var fmtD=function(d){if(!d)return "";var p=d.split("-");return p.length===3?p[2]+"/"+p[1]+"/"+p[0]:d;};var tot=allots.reduce(function(s,a){return s+Math.round((parseFloat(a.qty)||0)*(parseFloat(a.rate)||0));},0);var dn=(title==="WORK ORDER"?"WO":"PO")+"-"+new Date().getFullYear()+"-"+String(Date.now()).slice(-4);var rows=allots.map(function(a,i){var amt=Math.round((parseFloat(a.qty)||0)*(parseFloat(a.rate)||0));return "<tr><td>"+(i+1)+"</td><td>"+a.party_name+(partyInfoHtml(a.party_name,"font-size:9px;color:#666;"))+(a.scope?"<br><small>"+a.scope+"</small>":"")+"</td><td>"+(a.qty||0)+" "+(a.unit||"")+"</td><td>"+inr(a.rate)+"</td><td>"+inr(amt)+"</td></tr>";}).join("");var html="<!DOCTYPE html><html><head><meta charset=UTF-8><title>"+title+"</title><style>body{font-family:Arial,sans-serif;margin:0;padding:20px;font-size:12px;}.hdr{display:flex;justify-content:space-between;border-bottom:3px solid "+col+";padding-bottom:10px;margin-bottom:12px;}.cn{font-size:17px;font-weight:900;color:"+col+";}table{width:100%;border-collapse:collapse;margin:10px 0;}th{background:"+col+";color:white;padding:7px 10px;text-align:left;font-size:11px;}td{padding:7px 10px;border-bottom:1px solid #EEE;}.tr td{font-weight:900;background:"+tbg+";}.ft{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px;}.sg{border-top:1.5px solid #333;padding-top:6px;font-size:11px;color:#666;margin-top:40px;}@media print{button{display:none;}}</style></head><body><button onclick=\"window.print()\" style=\"background:"+col+";color:white;border:none;padding:8px 20px;border-radius:6px;cursor:pointer;margin-bottom:16px;\">Print/Save PDF</button><div class=hdr><div><div class=cn>"+(co.name||"Company")+"</div><div style=\"font-size:10px;color:#666\">"+[co.address,co.address2].filter(Boolean).join(", ")+"</div><div style=\"font-size:10px;color:#666\">"+(co.gstin?"GSTIN: "+co.gstin:"")+"</div></div><div style=\"text-align:right\"><div style=\"font-size:19px;font-weight:900;\">"+title+"</div><div style=\"color:#666\">"+dn+"</div><div style=\"color:#666\">Date: "+fmtD(new Date().toISOString().slice(0,10))+"</div><div style=\"color:#666\">Project: "+projDocName(proj)+(proj.location?"<br><span style=\"font-size:10px\">"+proj.location+"</span>":"")+"</div></div></div><table><tr><th>#</th><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr>"+rows+"<tr class=tr><td colspan=4 style=\"text-align:right\">Total</td><td>"+inr(tot)+"</td></tr></table><div class=ft><div><div class=sg>Issued By<br><br>"+(co.name||"")+"</div></div><div><div class=sg>Authorized Signatory</div></div></div></body></html>";openPDF(html);}
+  var co=COMPANY_DATA||{};var inr=function(n){return "\u20b9"+Number(n||0).toLocaleString("en-IN");};var fmtD=function(d){if(!d)return "";var p=d.split("-");return p.length===3?p[2]+"/"+p[1]+"/"+p[0]:d;};var tot=allots.reduce(function(s,a){return s+Math.round((parseFloat(a.qty)||0)*(parseFloat(a.rate)||0));},0);var dn=(title==="WORK ORDER"?"WO":"PO")+"-"+new Date().getFullYear()+"-"+String(Date.now()).slice(-4);var rows=allots.map(function(a,i){var amt=Math.round((parseFloat(a.qty)||0)*(parseFloat(a.rate)||0));return "<tr><td>"+(i+1)+"</td><td>"+a.party_name+(partyInfoHtml(a.party_name,"font-size:9px;color:#666;"))+(a.scope?"<br><small>"+a.scope+"</small>":"")+"</td><td>"+(a.qty||0)+" "+(a.unit||"")+"</td><td>"+inr(a.rate)+"</td><td>"+inr(amt)+"</td></tr>";}).join("");var html="<!DOCTYPE html><html><head><meta charset=UTF-8><title>"+title+"</title><style>body{font-family:Arial,sans-serif;margin:0;padding:20px;font-size:12px;}.hdr{display:flex;justify-content:space-between;border-bottom:3px solid "+col+";padding-bottom:10px;margin-bottom:12px;}.cn{font-size:17px;font-weight:900;color:"+col+";}table{width:100%;border-collapse:collapse;margin:10px 0;}th{background:"+col+";color:white;padding:7px 10px;text-align:left;font-size:11px;}td{padding:7px 10px;border-bottom:1px solid #EEE;}.tr td{font-weight:900;background:"+tbg+";}.ft{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px;}.sg{border-top:1.5px solid #333;padding-top:6px;font-size:11px;color:#666;margin-top:40px;}@media print{button{display:none;}}</style></head><body><button onclick=\"window.print()\" style=\"background:"+col+";color:white;border:none;padding:8px 20px;border-radius:6px;cursor:pointer;margin-bottom:16px;\">Print/Save PDF</button><div class=hdr><div><div class=cn>"+(co.name||"Company")+"</div><div style=\"font-size:10px;color:#666\">"+[co.address,co.address2].filter(Boolean).join(", ")+"</div><div style=\"font-size:10px;color:#666\">"+(co.gstin?"GSTIN: "+co.gstin:"")+"</div></div><div style=\"text-align:right\"><div style=\"font-size:19px;font-weight:900;\">"+title+"</div><div style=\"color:#666\">"+dn+"</div><div style=\"color:#666\">Date: "+fmtD(localISO())+"</div><div style=\"color:#666\">Project: "+projDocName(proj)+(proj.location?"<br><span style=\"font-size:10px\">"+proj.location+"</span>":"")+"</div></div></div><table><tr><th>#</th><th>Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr>"+rows+"<tr class=tr><td colspan=4 style=\"text-align:right\">Total</td><td>"+inr(tot)+"</td></tr></table><div class=ft><div><div class=sg>Issued By<br><br>"+(co.name||"")+"</div></div><div><div class=sg>Authorized Signatory</div></div></div></body></html>";openPDF(html);}
 
 // ── Party (contractor / vendor) address + GSTIN on order PDFs ──
 // Registry lists are only filled once the Registry screen has been opened, so the
@@ -5829,7 +5829,7 @@ function generateWorkOrder(allot){
         '<div style="font-size:10px;color:#666;">'+(co.gstin?'GSTIN: '+co.gstin:'')+'</div></div>'+
       '<div><div class="doc-title">WORK ORDER</div>'+
         '<div class="doc-no">'+woNo+'</div>'+
-        '<div class="doc-no">Date: '+fmtD(new Date().toISOString().slice(0,10))+'</div></div>'+
+        '<div class="doc-no">Date: '+fmtD(localISO())+'</div></div>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:12px;">'+
       '<div style="background:#F8FAFC;border-radius:8px;padding:10px;">'+
@@ -5901,7 +5901,7 @@ function generatePurchaseOrder(allot){
         '<div style="font-size:10px;color:#666;">'+(co.gstin?'GSTIN: '+co.gstin:'')+'</div></div>'+
       '<div><div class="doc-title">PURCHASE ORDER</div>'+
         '<div style="font-size:12px;color:#666;text-align:right;">'+poNo+'</div>'+
-        '<div style="font-size:12px;color:#666;text-align:right;">Date: '+fmtD(new Date().toISOString().slice(0,10))+'</div></div>'+
+        '<div style="font-size:12px;color:#666;text-align:right;">Date: '+fmtD(localISO())+'</div></div>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:12px;">'+
       '<div style="background:#F8FAFC;border-radius:8px;padding:10px;">'+
@@ -5978,7 +5978,7 @@ async function execSalesBillPay(billId, billAmt){
       '<div style="font-weight:800;color:#2E7D32;font-size:12px;">Balance Due: ₹'+balDue.toLocaleString('en-IN')+'</div>'+
     '</div>'+
     '<label class="flbl">Payment Date *</label>'+
-    '<input type="date" id="spy-date" class="finp" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<input type="date" id="spy-date" class="finp" value="'+localISO()+'">'+
     '<label class="flbl">Amount Received *</label>'+
     '<input type="number" id="spy-amount" class="finp" value="'+balDue+'" step="0.01" min="0" oninput="execSalesPaySplitHint()">'+
     '<label class="flbl">TDS Deducted by Client (₹)</label>'+
@@ -6128,6 +6128,7 @@ async function execSaveSalesBillEdit(billId,adds,deds){
   var workAmt=updatedItems.reduce(function(s,x){return s+x.amount;},0);
   var totalAmt=workAmt+addAmt+gstAmt-dedAmt;
   try{
+    if(ref && ref!==b.bill_ref && await salesRefTaken(ref,billId)){toast('Bill Ref '+ref+' is already used on another sales bill','warning');return;}
     await sbUpdate('sales_bills',billId,{
       bill_date:date,bill_ref:ref||b.bill_ref,
       bill_amount:totalAmt,
@@ -6792,7 +6793,7 @@ function execOpenAddOtherExpense(type,label){
   document.getElementById('exec-sheet-body').innerHTML=
     '<label class="flbl">Description *</label><input id="oe-desc" class="finp" placeholder="e.g. '+label+' for the month">'+
     '<label class="flbl">Amount (₹) *</label><input id="oe-amount" class="finp" type="number" placeholder="0">'+
-    '<label class="flbl">Date</label><input id="oe-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date</label><input id="oe-date" class="finp" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Remarks</label><input id="oe-remarks" class="finp" placeholder="Optional remarks">';
   var foot=document.getElementById('exec-sheet-foot');foot.innerHTML='';
   var cb=document.createElement('button');cb.className='btn btn-outline';cb.textContent='Cancel';
@@ -6818,7 +6819,7 @@ async function execSaveOtherExpense(type,projId){
 
     // Auto-post to Accounts: Dr [Interest/Tax/Depreciation], Cr Bank
     if(res&&res[0]&&typeof accAutoPost==='function'&&typeof ACC_OTHEREXP_CODES!=='undefined'){
-      accAutoPost({type:'Payment', date:date||new Date().toISOString().slice(0,10), partyName:desc,
+      accAutoPost({type:'Payment', date:date||localISO(), partyName:desc,
         debitCode:ACC_OTHEREXP_CODES[type]||'4201', creditCode:'1002', amount:amount,
         narration:type+' — '+desc, sourceType:'other_expense', sourceId:res[0].id});
     }
@@ -7071,11 +7072,11 @@ function execRenderSales(){
           '<div style="display:flex;gap:8px;align-items:center;">'+
             '<div>'+
               '<label style="font-size:9px;color:var(--text3);font-weight:700;display:block;">Bill Date</label>'+
-              '<input type="date" id="sl-date" class="finp" value="'+new Date().toISOString().slice(0,10)+'" style="font-size:11px;padding:4px 8px;">'+
+              '<input type="date" id="sl-date" class="finp" value="'+localISO()+'" style="font-size:11px;padding:4px 8px;">'+
             '</div>'+
             '<div>'+
               '<label style="font-size:9px;color:var(--text3);font-weight:700;display:block;">Bill Ref</label>'+
-              '<input type="text" id="sl-ref" class="finp" placeholder="SALES/'+new Date().getFullYear()+'/'+String(nextBillNo).padStart(4,'0')+'" style="font-size:11px;padding:4px 8px;width:120px;">'+
+              '<input type="text" id="sl-ref" class="finp" placeholder="Auto" style="font-size:11px;padding:4px 8px;width:120px;">'+
             '</div>'+
           '</div>'+
         '</div>'+
@@ -7469,9 +7470,10 @@ async function execSaveSalesBill(){
   if(totalAmt<0){toast('Advance adjustment exceeds this bill\'s value — reduce the amount adjusted','warning');return;}
   var prevSalesBills=WA_SALES_BILLS.filter(function(b){return b.project_id===projId;});
   var nextBillNo=prevSalesBills.length+1;
-  var billRef=ref||('SALES/'+new Date().getFullYear()+'/'+String(nextBillNo).padStart(4,'0'));
 
   try{
+    if(ref && await salesRefTaken(ref)){toast('Bill Ref '+ref+' is already used on another sales bill','warning');return;}
+    var billRef=ref||await nextDocRef('sales_bills','bill_ref','SALES');
     toast('Saving...','info');
     var res=await sbInsert('sales_bills',{
       project_id:projId,
@@ -8145,7 +8147,7 @@ async function execGenPartyDoc(partyKey, docType){
   var co=COMPANY_DATA||{};
   var inr=function(n){return '&#8377;'+Number(n||0).toLocaleString('en-IN');};
   var fmtD=function(d){if(!d)return '';var p=d.split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d;};
-  var today=new Date().toISOString().slice(0,10);
+  var today=localISO();
 
   // Generate doc number
   var prefix=docType==='wo'?'WO':'PO';
@@ -8396,7 +8398,7 @@ async function execDeleteTermsTemplate(docType){
 
 async function execGenBatchDocConfirm(batchKey, docType, batchItems, docNumber, fullDocNo, projId, isUpdate){
   var terms=(document.getElementById('wo-terms-edit')||{}).value||execDefaultTerms(docType);
-  var today=new Date().toISOString().slice(0,10);
+  var today=localISO();
   var _gsel=(document.getElementById('wo-gst-sel')||{}).value||'';
   var gstPct=_gsel==='custom'?(parseFloat((document.getElementById('wo-gst-custom')||{}).value)||0):(parseFloat(_gsel)||0);
   window._woGstOverride=gstPct;
@@ -8459,7 +8461,7 @@ function execRenderBatchDoc(batchItems, docType, docNumber, fullDocNo, projId, s
   var co=COMPANY_DATA||{};
   var inr=function(n){return '&#8377;'+Math.round(Number(n||0)).toLocaleString('en-IN');};
   var fmtD=function(d){if(!d)return '';var p=d.split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d;};
-  var today=new Date().toISOString().slice(0,10);
+  var today=localISO();
   var tLbl=partyLblMap({vendor:'Vendor',sc:'SC',labour_contractor:'Labour Contr.',labour:'Labour',machinery:'Machinery'});
 
   // Build combined document
@@ -8767,7 +8769,7 @@ async function execRenderDaily(){
       '<input id="dp-view-date" type="date" value="'+WA_DAILY_DATE+'" '+
         'style="border:1.5px solid #1565C0;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:700;font-family:Nunito,sans-serif;color:#1565C0;outline:none;cursor:pointer;" '+
         'onchange="execDailyDateChange()">'+
-      '<button onclick="WA_DAILY_DATE=new Date().toISOString().slice(0,10);document.getElementById(\'dp-view-date\').value=WA_DAILY_DATE;execRenderDailyContent();" '+
+      '<button onclick="WA_DAILY_DATE=localISO();document.getElementById(\'dp-view-date\').value=WA_DAILY_DATE;execRenderDailyContent();" '+
         'style="font-size:10px;padding:5px 10px;border:1px solid var(--border);border-radius:6px;background:var(--bg);cursor:pointer;font-weight:700;">Today</button>'+
       '<div style="flex:1;"></div>'+
       '<button onclick="execDailyDownloadExcel()" style="background:#2E7D32;color:white;border:none;border-radius:8px;padding:7px 10px;font-size:11px;font-weight:800;cursor:pointer;">&#128202; Excel</button>'+
@@ -9675,7 +9677,7 @@ async function execOpenDailyEntry(itemId){
     '<div style="background:var(--bg);border-radius:10px;padding:12px;margin-bottom:12px;">'+
       '<div style="font-size:11px;font-weight:800;color:#E65100;margin-bottom:10px;">&#9312; Quantity Completed</div>'+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">'+
-        '<div><label class="flbl">Date *</label><input id="dp-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'+
+        '<div><label class="flbl">Date *</label><input id="dp-date" class="finp" type="date" value="'+localISO()+'"></div>'+
         '<div><label class="flbl">Qty Completed *</label>'+
         (function(){
           var jmQ=WA_JMS.filter(function(j){return j.boq_item_id===itemId;}).reduce(function(s,j){return s+(parseFloat(j.jm_qty)||0);},0);
@@ -9737,7 +9739,7 @@ async function execCreateExtraAllotment(allot, extraQty){
   var row={
     project_id:allot.project_id, boq_item_id:allot.boq_item_id||null, boq_subitem_id:allot.boq_subitem_id||null,
     boq_exec_resource_id:allot.boq_exec_resource_id||null,
-    date:new Date().toISOString().slice(0,10), exec_type:allot.exec_type, party_name:allot.party_name,
+    date:localISO(), exec_type:allot.exec_type, party_name:allot.party_name,
     qty:extraQty, unit:allot.unit||null, rate:allot.rate,
     scope:((allot.scope||'')+(allot.scope?' ':'')+'(Additional work)').trim(),
     start_date:allot.start_date||null, end_date:allot.end_date||null,
@@ -10081,7 +10083,7 @@ async function execEditDailyEntry(entryId, itemId){
     '<div style="background:var(--bg);border-radius:10px;padding:12px;margin-bottom:12px;">'+
       '<div style="font-size:11px;font-weight:800;color:#E65100;margin-bottom:10px;">&#9312; Progress</div>'+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">'+
-        '<div><label class="flbl">Date *</label><input id="dp-date" class="finp" type="date" value="'+(d.date||new Date().toISOString().slice(0,10))+'"></div>'+
+        '<div><label class="flbl">Date *</label><input id="dp-date" class="finp" type="date" value="'+(d.date||localISO())+'"></div>'+
         '<div><label class="flbl">Qty Completed *</label>'+
           '<div style="display:flex;gap:6px;align-items:center;">'+
             '<input id="dp-qty" class="finp" type="number" step="0.001" max="'+remQ+'" value="'+(d.qty_done||'')+'" style="flex:1;">'+
@@ -11437,8 +11439,22 @@ function advPrefillBreakdown(rec){
 // every advance has its own identifiable number to show wherever it's
 // referenced: the advance list, the bill-generation advance-adjustment
 // section, receipts, and any bill's advance-adjustment breakdown.
+// Next PREFIX/YYYY/NNNN across the whole company. These used to be counted per
+// project, so two projects both got 0001; a deleted record also freed its number.
+async function nextDocRef(table,col,prefix){
+  var pre=prefix+'/'+new Date().getFullYear()+'/';
+  var rows=await sbFetch(table,{select:'id,'+col,filter:col+'=like.'+encodeURIComponent(pre)+'*'});
+  var max=(rows||[]).reduce(function(m,r){
+    var x=/^(\d+)$/.exec(String(r[col]||'').slice(pre.length)); return x?Math.max(m,parseInt(x[1],10)):m;
+  },0);
+  return pre+String(max+1).padStart(4,'0');
+}
+async function salesRefTaken(ref,exceptId){
+  var rows=await sbFetch('sales_bills',{select:'id',filter:'bill_ref=eq.'+encodeURIComponent(ref)});
+  return (rows||[]).some(function(r){return r.id!==exceptId;});
+}
 function advGenRef(){
-  return 'ADV/'+new Date().getFullYear()+'/'+String(WA_ADVANCES.length+1).padStart(4,'0');
+  return nextDocRef('work_advances','adv_ref','ADV');
 }
 
 // Posts an advance payment's full double-entry to the General Ledger: the
@@ -11955,7 +11971,7 @@ function caPrefillBreakdown(rec){
 // CADV/YYYY/NNNN — same numbering pattern as ADV/YYYY/NNNN on the
 // purchase side, just its own series so the two never collide.
 function caGenRef(){
-  return 'CADV/'+new Date().getFullYear()+'/'+String((WA_CLIENT_ADVANCES||[]).length+1).padStart(4,'0');
+  return nextDocRef('client_advances','adv_ref','CADV');
 }
 
 // Posts a client advance's full double-entry to the General Ledger — the
@@ -12139,7 +12155,7 @@ async function execOpenClientAdvance(projId){
   caResetBreakdown();
   document.getElementById('exec-sheet-title').textContent='Advance Received — '+partyName;
   document.getElementById('exec-sheet-body').innerHTML=
-    '<label class="flbl">Date *</label><input id="ca-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input id="ca-date" class="finp" type="date" value="'+localISO()+'">'+
     caBreakdownHtml(0)+
     '<input id="ca-amount" type="hidden" value="0">'+
     '<div class="g2" style="margin-top:8px;">'+
@@ -12178,7 +12194,7 @@ async function execSaveClientAdvance(projId){
       payment_mode:gv('ca-mode')||null,
       reference:gv('ca-ref')||null,
       purpose:purpose,
-      adv_ref:caGenRef()
+      adv_ref:await caGenRef()
     });
     if(res&&res[0]){
       if(!WA_CLIENT_ADVANCES) WA_CLIENT_ADVANCES=[];
@@ -12340,7 +12356,7 @@ async function execUpdateClientAdvance(advId){
     deductions:bk.deductions.length?JSON.stringify(bk.deductions):null,
     gst:bk.gst.length?JSON.stringify(bk.gst):null
   };
-  if(!existing.adv_ref) payload.adv_ref=caGenRef();
+  if(!existing.adv_ref) payload.adv_ref=await caGenRef();
   try{
     await sbUpdate('client_advances',advId,payload);
     var idx=WA_CLIENT_ADVANCES.findIndex(function(x){return x.id===advId;});
@@ -12458,7 +12474,7 @@ async function execOpenAdvanceBatch(batchKey){
       '</div>'+
       (alreadyAdv?'<div style="font-size:10px;color:#E65100;margin-top:6px;">Already advanced: '+inr(alreadyAdv)+'</div>':'')+
     '</div>'+
-    '<label class="flbl">Date *</label><input id="adva-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input id="adva-date" class="finp" type="date" value="'+localISO()+'">'+
     advBreakdownHtml(Math.max(0,balance))+
     '<input id="adva-amount" type="hidden" value="'+Math.max(0,balance)+'">'+
     '<div class="g2" style="margin-top:8px;">'+
@@ -12505,7 +12521,7 @@ async function execSaveAdvanceBatch(batchKey,partyType,partyName,projId,batchAmt
       payment_mode:gv('adva-mode')||null,
       reference:gv('adva-ref')||null,
       purpose:purpose,
-      adv_ref:advGenRef()
+      adv_ref:await advGenRef()
     });
     if(res&&res[0]){
       WA_ADVANCES.push(res[0]);
@@ -12542,7 +12558,7 @@ async function execOpenAdvanceAllot(allotId){
       '</div>'+
       (alreadyAdv?'<div style="font-size:10px;color:#E65100;margin-top:6px;">Already advanced: '+inr(alreadyAdv)+'</div>':'')+
     '</div>'+
-    '<label class="flbl">Date *</label><input id="adva-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Date *</label><input id="adva-date" class="finp" type="date" value="'+localISO()+'">'+
     advBreakdownHtml(Math.max(0,balance))+
     '<input id="adva-amount" type="hidden" value="'+Math.max(0,balance)+'">'+
     '<div class="g2" style="margin-top:8px;">'+
@@ -12587,7 +12603,7 @@ async function execSaveAdvanceAllot(allotId,partyType,partyName,projId,resName,a
       payment_mode:gv('adva-mode')||null,
       reference:gv('adva-ref')||null,
       purpose:purpose,
-      adv_ref:advGenRef()
+      adv_ref:await advGenRef()
     });
     if(res&&res[0]){
       WA_ADVANCES.push(res[0]);
@@ -12798,7 +12814,7 @@ async function execUpdateAdvance(advId){
   };
   // Backfill an adv_ref for an older advance that predates this numbering
   // (never overwrites one that's already assigned).
-  if(!existing.adv_ref) payload.adv_ref=advGenRef();
+  if(!existing.adv_ref) payload.adv_ref=await advGenRef();
   try{
     var res=await fetch(baseUrl+'/rest/v1/work_advances?id=eq.'+advId,{
       method:'PATCH',
@@ -13083,7 +13099,7 @@ async function execOpenBill(partyKey,projId){
       '</div>':'')+ 
     '<div style="font-size:11px;font-weight:800;color:var(--text);margin:12px 0 8px;">&#9316; Bill Details</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">'+
-      '<div><label class="flbl">Bill Date *</label><input id="bl-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'+
+      '<div><label class="flbl">Bill Date *</label><input id="bl-date" class="finp" type="date" value="'+localISO()+'"></div>'+
       '<div><label class="flbl">Bill Number</label><input id="bl-no" class="finp" value="'+nextBillNo+'"></div>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">'+
@@ -13840,7 +13856,7 @@ async function execReleaseDeduction(billId,dedId){
       '<div style="font-size:10px;color:var(--text3);">Bill: '+(bill.bill_ref||'Bill #'+bill.bill_number)+' | Bill Date: '+fmtD(bill.bill_date)+'</div>'+
     '</div>'+
     '<label class="flbl">Release Date *</label>'+
-    '<input id="rel-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<input id="rel-date" class="finp" type="date" value="'+localISO()+'">'+
     '<label class="flbl" style="margin-top:8px;">Remarks (optional)</label>'+
     '<input id="rel-remarks" class="finp" placeholder="e.g. Released after DLP period, Final settlement...">';
 
@@ -13942,7 +13958,7 @@ async function execOpenPayment(billId,partyKey,projId,balAmount){
     advSection+
     '<div style="font-size:11px;font-weight:800;color:var(--text);margin-bottom:8px;">Cash / Bank Payment</div>'+
     '<div class="g2">'+
-      '<div><label class="flbl">Payment Date *</label><input id="py-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'+
+      '<div><label class="flbl">Payment Date *</label><input id="py-date" class="finp" type="date" value="'+localISO()+'"></div>'+
       '<div><label class="flbl">Cash/Bank Amount (₹)</label><input id="py-amount" class="finp" type="number" value="'+Math.max(0,balAmount)+'"></div>'+
     '</div>'+
     '<div class="g2">'+
@@ -14234,7 +14250,7 @@ function fundsExportStatement(kind){
   }));
   if(kind==='csv'){
     if(typeof accExportCSV!=='function'){ toast('Export not available','error'); return; }
-    accExportCSV(title.replace(/ /g,'_')+'_'+new Date().toISOString().slice(0,10)+'.csv',[[title],[per],['']].concat([header]).concat(rows));
+    accExportCSV(title.replace(/ /g,'_')+'_'+localISO()+'.csv',[[title],[per],['']].concat([header]).concat(rows));
   } else {
     if(typeof accExportPDF!=='function'){ toast('Export not available','error'); return; }
     var fm=function(n){return n===''?'':'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
@@ -14847,7 +14863,7 @@ async function execOpenAdvance(partyKey,projId){
     (partyOrders.length?'':
       '<div style="font-size:10px;color:#E65100;margin-top:4px;">No WO/PO found. You can enter a manual reference:</div>'+
       '<input id="adv-ref-doc-manual" class="finp" placeholder="e.g. WO/2025/001" style="margin-top:4px;">')+
-    '<label class="flbl">Payment Date *</label><input id="adv-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl">Payment Date *</label><input id="adv-date" class="finp" type="date" value="'+localISO()+'">'+
     advBreakdownHtml('')+
     '<input id="adv-amount" type="hidden" value="">'+
     '<div class="g2" style="margin-top:8px;">'+
@@ -14907,7 +14923,7 @@ async function execSaveAdvance(partyType,partyName,projId){
       payment_mode:gv('adv-mode')||null,
       reference:utr||null,
       purpose:purpose+(finalRef?' | Against: '+finalRef:''),
-      adv_ref:advGenRef()
+      adv_ref:await advGenRef()
     });
     if(res&&res[0]){
       WA_ADVANCES.push(res[0]);
@@ -15189,7 +15205,7 @@ async function execEditBill(billId){
       '</div>':'')+
     '<div style="font-size:11px;font-weight:800;color:var(--text);margin:12px 0 8px;">⑦ Bill Details</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">'+
-      '<div><label class="flbl">Bill Date *</label><input id="bl-date" class="finp" type="date" value="'+(b.bill_date||new Date().toISOString().slice(0,10))+'"></div>'+
+      '<div><label class="flbl">Bill Date *</label><input id="bl-date" class="finp" type="date" value="'+(b.bill_date||localISO())+'"></div>'+
       '<div><label class="flbl">Bill Number</label><input id="bl-no" class="finp" value="'+(b.bill_number||'')+'"></div>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">'+
@@ -15854,7 +15870,7 @@ function grnOpenForm(allotId, projId){
         ' | Pending: <b style="color:#E65100;">'+bal.toFixed(2)+'</b></div>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">'+
-      '<div><label class="flbl">GRN Date *</label><input id="grn-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'+
+      '<div><label class="flbl">GRN Date *</label><input id="grn-date" class="finp" type="date" value="'+localISO()+'"></div>'+
       '<div><label class="flbl">Qty Received *</label>'+
         '<div style="display:flex;gap:6px;align-items:center;">'+
           '<input id="grn-qty" class="finp" type="number" step="0.001" max="'+bal+'" placeholder="max '+bal.toFixed(2)+'" style="flex:1;">'+
@@ -16461,7 +16477,7 @@ function storeIssue(itemId){
       '<div style="font-size:11px;color:var(--text3);">In Stock: <b style="color:#2E7D32;">'+inHand.toFixed(2)+' '+(item.unit||'')+'</b></div>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">'+
-      '<div><label class="flbl">Issue Date *</label><input id="si-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'"></div>'+
+      '<div><label class="flbl">Issue Date *</label><input id="si-date" class="finp" type="date" value="'+localISO()+'"></div>'+
       '<div><label class="flbl">Qty to Issue *</label>'+
         '<div style="display:flex;gap:6px;align-items:center;">'+
           '<input id="si-qty" class="finp" type="number" step="0.001" max="'+inHand+'" placeholder="max '+inHand.toFixed(2)+'" style="flex:1;">'+
@@ -17026,7 +17042,7 @@ function scOpenProgress(scopeId){
     '</div>'+
     '<label class="flbl">Qty Completed *</label><input id="sc-prog-qty" class="finp" type="number" step="0.001" max="'+remainingQty+'" placeholder="e.g. 1">'+
     '<div id="sc-prog-amt-preview" style="font-size:11px;font-weight:800;color:#2E7D32;margin-top:4px;"></div>'+
-    '<label class="flbl" style="margin-top:8px;">Date *</label><input id="sc-prog-date" class="finp" type="date" value="'+new Date().toISOString().slice(0,10)+'">'+
+    '<label class="flbl" style="margin-top:8px;">Date *</label><input id="sc-prog-date" class="finp" type="date" value="'+localISO()+'">'+
     '<label class="flbl">Remarks</label><textarea id="sc-prog-remarks" class="ftxt" rows="2" placeholder="Optional"></textarea>'+
     '<div style="font-size:10.5px;color:var(--text3);margin-top:6px;">This logs the progress against '+sub.party_name+'. Generate the bill for it later from Bills &amp; Payments &rarr; Generate Bills.</div>';
   document.getElementById('sc-sheet-foot').innerHTML=
@@ -17965,7 +17981,7 @@ function projLedgerExport(kind){
     var bk=r.lines?(' ['+r.lines.map(function(l){return l[0]+' '+(Math.round(l[1]*100)/100);}).join('; ')+']'):'';
     return [fd(r.date),(r.proj?r.proj+' | ':'')+r.label+(r.party?' - '+r.party:''),r.ref+(r.note?' ('+r.note+')':'')+bk,r.mode,Math.round((r.gross||r.inAmt||r.outAmt)*100)/100,r.inAmt?Math.round(r.inAmt*100)/100:'',r.outAmt?Math.round(r.outAmt*100)/100:'',Math.round(r.bal*100)/100]; });
   rows.push(['TOTAL','','','','',Math.round(d.tin*100)/100,Math.round(d.tout*100)/100,Math.round(d.closing*100)/100]);
-  if(kind==='csv'){ if(typeof accExportCSV==='function') accExportCSV('Project_Ledger_'+new Date().toISOString().slice(0,10)+'.csv',[[title],[(PL_STATE.from||PL_STATE.to)?('Period: '+(PL_STATE.from||'start')+' to '+(PL_STATE.to||'today')):'All time'],[''],header].concat(rows)); }
+  if(kind==='csv'){ if(typeof accExportCSV==='function') accExportCSV('Project_Ledger_'+localISO()+'.csv',[[title],[(PL_STATE.from||PL_STATE.to)?('Period: '+(PL_STATE.from||'start')+' to '+(PL_STATE.to||'today')):'All time'],[''],header].concat(rows)); }
   else if(typeof accExportPDF==='function'){
     var fm=function(n){ return n===''?'':'\u20b9'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2}); };
     accExportPDF(title,header,rows.map(function(r){ var x=r.slice(); x[4]=fm(x[4]); x[5]=fm(x[5]); x[6]=fm(x[6]); x[7]=fm(x[7]); return x; }));
