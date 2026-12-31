@@ -15366,7 +15366,7 @@ function accShowReconReport(){
   document.getElementById('acc-sheet-body').innerHTML=body;
   document.getElementById('acc-sheet-foot').innerHTML=
     '<button class="btn btn-outline" onclick="closeAccSheet()">Close</button>'+
-    (totalMissing?'<button class="btn btn-navy" onclick="accPostMissing()">Post '+totalMissing+' missing</button>':'');
+    (totalMissing?'<button class="btn btn-navy" onclick="accReviewMissing()">Review '+totalMissing+' missing</button>':'');
   openSheet('ov-acc','sh-acc');
 }
 
@@ -15581,20 +15581,60 @@ async function accFixMismatch(i){
   }catch(e){ toast('Error: '+e.message,'error'); }
 }
 
-async function accPostMissing(){
+// Lists every unposted entry with its date, party, amount and accounts, each
+// with its own Post button, so nothing reaches the ledger unseen.
+function accReviewMissing(){
   var R=ACC_RECON; if(!R||!R.jobs.length) return;
-  if(!confirm('Post '+R.jobs.length+' missing entr'+(R.jobs.length!==1?'ies':'y')+' to the ledger?\n\nOnly these are affected. Nothing existing is changed or deleted.')) return;
-  closeAccSheet();
-  toast('Posting '+R.jobs.length+' entries…','info');
-  var ok=0, bad=0;
-  for(var i=0;i<R.jobs.length;i++){
-    var j=R.jobs[i];
-    var opts=j.opts; opts.sourceType=j.srcType; opts.sourceId=j.id;
-    if(await accAutoPost(opts)) ok++; else bad++;
+  var e2=function(t){ return esc(String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')); };
+  document.getElementById('acc-sheet-title').textContent='Entries Not in Ledger ('+R.jobs.length+')';
+  document.getElementById('acc-sheet-body').innerHTML=
+    '<div style="font-size:10.5px;color:var(--text3);margin-bottom:10px;">Check each entry against your records or bank statement, then post it. Nothing is posted until you tap Post.</div>'+
+    R.jobs.map(function(j,i){
+      var o=j.opts, like=accSimilarVouchers(j);
+      return '<div id="missing-row-'+i+'" style="border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:8px;">'+
+        '<div style="display:flex;justify-content:space-between;gap:8px;">'+
+          '<div style="font-size:12px;font-weight:800;color:var(--text);">'+accSrcLabel(j.srcType)+'</div>'+
+          '<div style="font-size:13px;font-weight:800;color:var(--text);white-space:nowrap;">'+fmtINR(parseFloat(o.amount)||0)+'</div></div>'+
+        '<div style="font-size:11px;color:var(--text2);margin-top:3px;">'+fmtDate(o.date)+(o.partyName?' \u00b7 '+e2(o.partyName):'')+'</div>'+
+        (o.narration?'<div style="font-size:10.5px;color:var(--text3);margin-top:3px;">'+e2(o.narration)+'</div>':'')+
+        '<div style="font-size:10.5px;color:var(--text3);margin-top:3px;">Dr '+e2(accAcctNameByCode(o.debitCode))+'<br>Cr '+e2(accAcctNameByCode(o.creditCode))+'</div>'+
+        (like.length?'<div style="font-size:10.5px;color:#C62828;font-weight:700;margin-top:6px;">\u26a0 Same amount and account already in ledger: '+
+          like.map(function(v){return e2(v.vou_no||v.voucher_no||'\u2014')+' ('+fmtDate(v.date)+')';}).join(', ')+'. Check it is not the same entry before posting.</div>':'')+
+        '<div style="text-align:right;margin-top:8px;"><button id="missing-btn-'+i+'" onclick="accPostOneMissing('+i+')" class="btn btn-navy" style="padding:8px 18px;font-size:12px;">Post</button></div>'+
+      '</div>';
+    }).join('');
+  document.getElementById('acc-sheet-foot').innerHTML='<button class="btn btn-outline" onclick="closeAccSheet();initAccounts();">Done</button>';
+  openSheet('ov-acc','sh-acc');
+}
+
+// Vouchers from another source (e.g. typed by hand) that look like this entry:
+// same amount, within 7 days, sharing the debit or credit account.
+function accSimilarVouchers(j){
+  var o=j.opts, amt=Math.round(parseFloat(o.amount)||0), day=new Date(o.date).getTime();
+  var idOf=function(c){ var a=ACC_ACCOUNTS.find(function(x){return String(x.code)===String(c);}); return a&&a.id; };
+  var dr=idOf(o.debitCode), cr=idOf(o.creditCode);
+  return ACC_VOUCHERS.filter(function(v){
+    return Math.abs(Math.round(parseFloat(v.amount)||0)-amt)<=1 && Math.abs(new Date(v.date).getTime()-day)<=7*864e5 &&
+      ((dr&&v.debit_account===dr)||(cr&&v.credit_account===cr));
+  }).slice(0,3);
+}
+
+async function accPostOneMissing(i){
+  var R=ACC_RECON, j=R&&R.jobs[i]; if(!j||j.busy) return;
+  j.busy=true;
+  var btn=document.getElementById('missing-btn-'+i);
+  if(btn){ btn.disabled=true; btn.textContent='Posting\u2026'; }
+  ACC_AUTOPOST_LAST_ERROR=null;
+  var ok=await accAutoPost(Object.assign({},j.opts,{sourceType:j.srcType,sourceId:j.id}));
+  if(ok){
+    var el=document.getElementById('missing-row-'+i);
+    if(el) el.innerHTML='<div style="font-size:12px;color:#2E7D32;font-weight:700;">\u2713 '+accSrcLabel(j.srcType)+' \u00b7 '+fmtINR(parseFloat(j.opts.amount)||0)+' posted</div>';
+    toast('Posted','success');
+  } else {
+    j.busy=false;
+    if(btn){ btn.disabled=false; btn.textContent='Post'; }
+    toast('Not posted'+(ACC_AUTOPOST_LAST_ERROR?' \u2014 '+ACC_AUTOPOST_LAST_ERROR:''),'error');
   }
-  if(bad) toast(ok+' posted, '+bad+' failed'+(ACC_AUTOPOST_LAST_ERROR?' \u2014 '+ACC_AUTOPOST_LAST_ERROR:''),'warning');
-  else toast(ok+' entr'+(ok!==1?'ies':'y')+' posted','success');
-  await initAccounts();
 }
 
 
