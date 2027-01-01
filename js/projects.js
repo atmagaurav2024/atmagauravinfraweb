@@ -17796,7 +17796,7 @@ async function projLedgerLoad(){
     };
     // Gross of a bill = work + all additions + GST (recomputed from items so old bills are right too)
     var billBd=function(b){
-      var items=jarr(b.selected_items), adds=jarr(b.additions), work=0, lines=[], gross, ded=0, advAdj=0;
+      var items=jarr(b.selected_items), adds=jarr(b.additions), work=0, lines=[], gross, ded=0, advAdj=0, advWork=0;
       items.forEach(function(x){ work+=num(x.amount); });
       var addSum=0; adds.forEach(function(a){ addSum+=num(a.amount); });
       gross=work+addSum;
@@ -17805,10 +17805,10 @@ async function projLedgerLoad(){
       adds.forEach(function(a){ var v=num(a.amount); if(v) lines.push(['+ '+(a.head||(a.is_gst?'GST':'Addition'))+(a.is_gst&&a.pct?' ('+a.pct+'%)':''),v]); });
       jarr(b.deductions).filter(function(d){return !d.released;}).forEach(function(d){
         var v=num(d.amount); if(!v) return;
-        if(d.is_advance_adj){ advAdj+=v; lines.push(['\u2212 Advance adjusted',-v]); }
+        if(d.is_advance_adj){ advAdj+=v; if(d.adv_adj_head!=='gst_amt') advWork+=v; lines.push(['\u2212 Advance adjusted',-v]); }
         else { ded+=v; lines.push(['\u2212 '+(d.head||'Deduction')+(d.is_tds?' (TDS)':''),-v]); }
       });
-      return {gross:gross,net:gross-ded-advAdj,lines:lines};
+      return {gross:gross,net:gross-ded-advAdj,lines:lines,advWork:advWork};
     };
     var add=function(date,kind,label,party,ref,mode,inAmt,outAmt,note,gross,lines){
       if(!(inAmt>0||outAmt>0)) return;
@@ -17824,7 +17824,7 @@ async function projLedgerLoad(){
       var _p0=rows.length;
       add(p.payment_date,'receipt','Payment received',proj.client||proj.name,'Against '+(sb.bill_ref||(sb.bill_number?'Sales Bill #'+sb.bill_number:'sales bill')),p.payment_mode,parseFloat(p.amount)||0,0,p.reference?'Ref '+p.reference:'',
         sbd?sbd.gross:num(p.amount)+tds, sl);
-      if(rows.length>_p0&&sb.id) rows[rows.length-1].bkey='S'+sb.id;
+      if(rows.length>_p0&&sb.id){ rows[rows.length-1].bkey='S'+sb.id; rows[rows.length-1].advWork=sbd.advWork; }
     });
     r[1].forEach(function(a){
       cur=a.project_id; var proj=pj(a.project_id);
@@ -17838,7 +17838,7 @@ async function projLedgerLoad(){
       if(wbd&&wbd.lines.length>1) bLines=wbd.lines.concat([['= Bill net payable',wbd.net]]);
       var _pre=rows.length;
       add(p.payment_date,'payment','Payment to party',p.party_name,'Bill '+(b.bill_ref||(b.bill_number?'#'+b.bill_number:'')),p.payment_mode,0,parseFloat(p.amount)||0,p.reference||'',bGross||num(p.amount),bLines);
-      if(rows.length>_pre&&b.id) rows[rows.length-1].bkey=b.id;
+      if(rows.length>_pre&&b.id){ rows[rows.length-1].bkey=b.id; rows[rows.length-1].advWork=wbd.advWork; }
     });
     r[3].forEach(function(a){
       cur=a.project_id;
@@ -17891,7 +17891,7 @@ function projLedgerData(){
   bal=opening;
   rows.forEach(function(r){ tin+=r.inAmt; tout+=r.outAmt; bal+=r.inAmt-r.outAmt; r.bal=bal; });
   // Separate totals of additions / GST / TDS / deductions shown in the breakups (a bill's deductions counted once)
-  var ex={}, seen={}, gin=0, gout=0, gseen={}, bin=0, bout=0, bseen={};
+  var ex={}, seen={}, gin=0, gout=0, gseen={}, bin=0, bout=0, bseen={}, advDup={in:0,out:0};
   rows.forEach(function(r){
     var g=r.gross||r.inAmt||r.outAmt;
     var bs=(r.lines&&r.lines[0]&&/^(Work done|Work \/ base amount)/.test(r.lines[0][0]))?r.lines[0][1]:g;
@@ -17900,6 +17900,7 @@ function projLedgerData(){
     if(!r.lines) return;
     var side=r.inAmt?'in':'out';
     if(r.bkey){ if(seen[r.bkey]) return; seen[r.bkey]=1; }
+    advDup[side]+=r.advWork||0;
     r.lines.forEach(function(l){
       var s=String(l[0]), v=Math.abs(l[1]), c=null;
       if(s.charAt(0)==='+') c=/gst/i.test(s)?'GST':'Additions';
@@ -17911,7 +17912,18 @@ function projLedgerData(){
   // Net paid split by where the money went out from; always adds up to tout
   var paid={bank:0,cash:0,petty:0,unset:0};
   rows.forEach(function(r){ if(r.outAmt) paid[plPaidVia(r.mode)]+=r.outAmt; });
-  return {rows:rows,opening:opening,tin:tin,tout:tout,closing:bal,ex:ex,gin:gin,gout:gout,bin:bin,bout:bout,paid:paid};
+  return {rows:rows,opening:opening,tin:tin,tout:tout,closing:bal,ex:ex,gin:gin,gout:gout,bin:bin,bout:bout,paid:paid,advDup:advDup};
+}
+// Profit so far = (gross received - GST received) - (gross paid - GST paid).
+// An advance adjusted in a bill is already inside that bill, so its work amount is taken off once.
+function plProfit(d){
+  var x=d.ex||{}, side=function(g,k,gl,tl){
+    var gst=x[k+'|GST']||0, dup=d.advDup[k], L=[[gl,g],['Less: GST',-gst]];
+    if(dup) L.push(['Less: advance already counted',-dup]);
+    L.push([tl,g-gst-dup]); return L;
+  };
+  var i=side(d.gin,'in','Gross received','Income'), o=side(d.gout,'out','Gross paid','Cost');
+  return {total:i[i.length-1][1]-o[o.length-1][1],income:i,cost:o};
 }
 function plPaidVia(mode){
   mode=String(mode||'').trim();
@@ -17956,15 +17968,17 @@ function projLedgerRender(){
   }).join('')||'<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--text3);">No payments in this period</td></tr>';
   var card=function(l,v,c){ return '<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;"><div style="font-size:10px;font-weight:700;color:var(--text3);">'+l+'</div><div style="font-size:14px;font-weight:900;color:'+c+';">'+f(v)+'</div></div>'; };
   // Cards with a breakup: shown on mouse-over on a PC, by tapping on a touch screen (see .pl-fold styles)
+  var pf=plProfit(d);
   var foldCard=function(key){
     var C={
+      profit:{label:'Profit so far (without GST)',total:pf.total,color:pf.total<0?'#C62828':'#2E7D32',parts:[['FROM CLIENTS',pf.income],['TO PARTIES AND EXPENSES',pf.cost],['PROFIT = INCOME \u2212 COST',[['Profit so far',pf.total]]]],note:'Only entries in this ledger. Bills with no payment yet, penalties and company overheads are not included.'},
       gross:{label:'Gross paid (bills counted once)',total:d.gout,parts:[['MADE UP OF',plGrossSplit(d)],['WHERE IT WENT',plGrossWent(d)]]},
       net:{label:'Net paid',total:d.tout,parts:[['PAID THROUGH',plPaidSplit(d)]]}
     }[key], open=!!(S.openCards||{})[key];
     var ln=function(l){ return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:11px;margin-top:3px;"><span style="color:var(--text2);">'+l[0]+'</span><span style="font-weight:800;color:var(--text);white-space:nowrap;">'+f(l[1])+'</span></div>'; };
     return '<button type="button" id="pl-card-'+key+'" class="pl-fold'+(open?' open':'')+'" aria-expanded="'+open+'" onmouseenter="plPlaceCard(this)" onfocus="plPlaceCard(this)" onclick="plToggleCard(\''+key+'\')">'+
-      '<span class="pl-fold-h"><span>'+C.label+'</span><span class="pl-fold-a"></span></span><span style="display:block;font-size:14px;font-weight:900;color:#C62828;">'+f(C.total)+'</span>'+
-      '<div class="pl-fold-b">'+C.parts.map(function(pt){ return '<div class="pl-fold-t">'+pt[0]+'</div>'+pt[1].map(ln).join(''); }).join('')+'</div></button>';
+      '<span class="pl-fold-h"><span>'+C.label+'</span><span class="pl-fold-a"></span></span><span style="display:block;font-size:14px;font-weight:900;color:'+(C.color||'#C62828')+';">'+f(C.total)+'</span>'+
+      '<div class="pl-fold-b">'+C.parts.map(function(pt){ return '<div class="pl-fold-t">'+pt[0]+'</div>'+pt[1].map(ln).join(''); }).join('')+(C.note?'<div style="font-size:9.5px;color:var(--text3);margin-top:7px;white-space:normal;">'+C.note+'</div>':'')+'</div></button>';
   };
   var sel=function(v,l){ return '<option value="'+v+'"'+(S.kind===v?' selected':'')+'>'+l+'</option>'; };
   el.innerHTML=
@@ -17984,7 +17998,7 @@ function projLedgerRender(){
       '<button onclick="projLedgerExport(\'pdf\')" style="border:none;background:#FFEBEE;color:#C62828;border-radius:8px;padding:8px 11px;font-weight:800;cursor:pointer;">PDF</button>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:start;margin-bottom:12px;">'+
-      card('Opening',d.opening,'var(--text)')+card('Base amount received',d.bin,'#2E7D32')+card('Gross received (bills counted once)',d.gin,'#2E7D32')+card('Net received',d.tin,'#2E7D32')+card('Base amount paid',d.bout,'#C62828')+foldCard('gross')+foldCard('net')+card('Net (closing)',d.closing,d.closing<0?'#C62828':'#1565C0')+
+      card('Opening',d.opening,'var(--text)')+card('Base amount received',d.bin,'#2E7D32')+card('Gross received (bills counted once)',d.gin,'#2E7D32')+card('Net received',d.tin,'#2E7D32')+card('Base amount paid',d.bout,'#C62828')+foldCard('gross')+foldCard('net')+card('Net (closing)',d.closing,d.closing<0?'#C62828':'#1565C0')+(S.kind==='all'?foldCard('profit'):'')+
     '</div>'+
     (function(){
       var ks=Object.keys(d.ex||{}); if(!ks.length) return '';
