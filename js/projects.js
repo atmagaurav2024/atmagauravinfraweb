@@ -184,7 +184,7 @@ function projModRenderNav(){
 
   var mainTabs=[
     {id:'projects',        label:'Projects'},
-    {id:'ledger',          label:'Ledger'},
+    {id:'ledger',          label:'Project Overview'},
     {id:'preconstruction', label:'Pre-construction', group:true},
     {id:'construction',    label:'Construction',     group:true},
     {id:'bills',           label:'Bills & Payments'},
