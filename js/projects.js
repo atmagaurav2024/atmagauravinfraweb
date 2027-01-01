@@ -184,12 +184,12 @@ function projModRenderNav(){
 
   var mainTabs=[
     {id:'projects',        label:'Projects'},
+    {id:'ledger',          label:'Ledger'},
     {id:'preconstruction', label:'Pre-construction', group:true},
     {id:'construction',    label:'Construction',     group:true},
     {id:'bills',           label:'Bills & Payments'},
     {id:'sales',           label:'Sales'},
     {id:'otherexp',        label:'Other Expenses'},
-    {id:'ledger',          label:'Ledger'},
     {id:'allledger',       label:'\u{1F4D2} All Projects Ledger'},
     {id:'orders',          label:'Orders'}
   ];
@@ -289,9 +289,10 @@ function projSelectAndGo(projId){
   // Update hidden selector
   var sel = document.getElementById('proj-mod-sel');
   if(sel) sel.value = projId;
-  // Go to BOQ (first pre-construction sub-tab)
-  PROJ_MOD_TAB = 'boq';
+  // A project opens on its Ledger, with no dates or search left over from another project
+  PROJ_MOD_TAB = 'ledger';
   PROJ_MOD_SUB = 'boq';
+  PL_STATE.from=''; PL_STATE.to=''; PL_STATE.q=''; PL_STATE.kind='all';
   projModRenderNav();
   projModLoadTab();
 }
@@ -17765,6 +17766,7 @@ async function projLedgerLoad(){
   var el=document.getElementById('ledger-content'); if(!el) return;
   var ALL=(PROJ_MOD_TAB==='allledger');
   var projId=PROJ_MOD_SEL_ID; if(!projId&&!ALL) return;
+  var ticket=PL_STATE.ticket=(PL_STATE.ticket||0)+1;   // a slower, older load must not overwrite a newer one
   PL_STATE.all=ALL;
   el.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);">&#9203; Loading ledger...</div>';
   var safeF=function(table,filter){ return sbFetch(table,{select:'*',filter:filter||(ALL?'project_id=not.is.null':('project_id=eq.'+projId))}).then(function(r){return Array.isArray(r)?r:[];}).catch(function(){return [];}); };
@@ -17776,6 +17778,7 @@ async function projLedgerLoad(){
       sbFetch('employees',{select:'id,emp_id,first_name,last_name'}).then(function(x){return Array.isArray(x)?x:[];}).catch(function(){return [];}),
       safeF('sales_bills'), safeF('work_bills')
     ]);
+    if(ticket!==PL_STATE.ticket) return;
     var proj=ALL?{}:(PROJ_DATA.find(function(p){return p.id===projId;})||{});
     PL_STATE.projName=ALL?'All Projects':(proj.name||'');
     var pmap={}; (PROJ_DATA||[]).forEach(function(p){pmap[p.id]=p;});
@@ -17871,7 +17874,7 @@ async function projLedgerLoad(){
     PL_STATE.open={come:plStillOpen(r[7],r[0],'sales_bill_id',r[1],billBd), pay:plStillOpen(r[8],r[2],'bill_id',r[3],billBd)};
     projLedgerRender();
   }catch(e){
-    el.innerHTML='<div style="text-align:center;padding:40px;color:var(--red);">Could not load ledger: '+e.message+'</div>';
+    if(ticket===PL_STATE.ticket) el.innerHTML='<div style="text-align:center;padding:40px;color:var(--red);">Could not load ledger: '+e.message+'</div>';
   }
 }
 function projLedgerData(){
