@@ -17918,14 +17918,9 @@ function plPaidVia(mode){
   if(!mode) return 'unset';
   return /petty/i.test(mode)?'petty':(/^cash$/i.test(mode)?'cash':'bank');
 }
-// [label, amount] lines for the Net paid card: paid = adds up to Net paid;
-// held = deducted from parties' bills/advances, so not part of Net paid
+// [label, amount] lines for the Net paid card; they add up to Net paid
 function plPaidSplit(d){
-  var x=d.ex||{};
-  return {
-    paid:[['Bank (transfer, UPI, cheque)',d.paid.bank],['Cash',d.paid.cash],['Petty cash',d.paid.petty],['Mode not entered',d.paid.unset]].filter(function(l,i){return i===0||l[1];}),
-    held:[['TDS',x['out|TDS']||0],['Other deductions',x['out|Other deductions']||0]].filter(function(l,i){return i===0||l[1];})
-  };
+  return [['Bank (transfer, UPI, cheque)',d.paid.bank],['Cash',d.paid.cash],['Petty cash',d.paid.petty],['Mode not entered',d.paid.unset]].filter(function(l,i){return i===0||l[1];});
 }
 function projLedgerRender(){
   var el=document.getElementById('ledger-content'); if(!el) return;
@@ -17947,13 +17942,11 @@ function projLedgerRender(){
   }).join('')||'<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--text3);">No payments in this period</td></tr>';
   var card=function(l,v,c){ return '<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;"><div style="font-size:10px;font-weight:700;color:var(--text3);">'+l+'</div><div style="font-size:14px;font-weight:900;color:'+c+';">'+f(v)+'</div></div>'; };
   var netPaidCard=function(){
-    var sp=plPaidSplit(d);
     var ln=function(l){ return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:11px;margin-top:3px;"><span style="color:var(--text2);">'+l[0]+'</span><span style="font-weight:800;color:var(--text);white-space:nowrap;">'+f(l[1])+'</span></div>'; };
     var hd=function(t){ return '<div style="font-size:9.5px;font-weight:700;color:var(--text3);border-top:1px solid var(--border);margin-top:6px;padding-top:5px;">'+t+'</div>'; };
     return '<div id="pl-net-paid" style="grid-column:span 2;background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;">'+
       '<div style="font-size:10px;font-weight:700;color:var(--text3);">Net paid</div><div style="font-size:14px;font-weight:900;color:#C62828;">'+f(d.tout)+'</div>'+
-      hd('PAID THROUGH')+sp.paid.map(ln).join('')+
-      hd('HELD BACK FROM PARTIES (not in net paid)')+sp.held.map(ln).join('')+'</div>';
+      hd('PAID THROUGH')+plPaidSplit(d).map(ln).join('')+'</div>';
   };
   var sel=function(v,l){ return '<option value="'+v+'"'+(S.kind===v?' selected':'')+'>'+l+'</option>'; };
   el.innerHTML=
@@ -18007,9 +18000,7 @@ function projLedgerExport(kind){
     var bk=r.lines?(' ['+r.lines.map(function(l){return l[0]+' '+(Math.round(l[1]*100)/100);}).join('; ')+']'):'';
     return [fd(r.date),(r.proj?r.proj+' | ':'')+r.label+(r.party?' - '+r.party:''),r.ref+(r.note?' ('+r.note+')':'')+bk,r.mode,Math.round((r.gross||r.inAmt||r.outAmt)*100)/100,r.inAmt?Math.round(r.inAmt*100)/100:'',r.outAmt?Math.round(r.outAmt*100)/100:'',Math.round(r.bal*100)/100]; });
   rows.push(['TOTAL','','','','',Math.round(d.tin*100)/100,Math.round(d.tout*100)/100,Math.round(d.closing*100)/100]);
-  var sp=plPaidSplit(d), r2=function(n){return Math.round(n*100)/100;};
-  sp.paid.forEach(function(l){ rows.push(['','Net paid through: '+l[0],'','','','',r2(l[1]),'']); });
-  sp.held.forEach(function(l){ rows.push(['','Held back from parties (not in net paid): '+l[0],'','','','',r2(l[1]),'']); });
+  plPaidSplit(d).forEach(function(l){ rows.push(['','Net paid through: '+l[0],'','','','',Math.round(l[1]*100)/100,'']); });
   if(kind==='csv'){ if(typeof accExportCSV==='function') accExportCSV('Project_Ledger_'+localISO()+'.csv',[[title],[(PL_STATE.from||PL_STATE.to)?('Period: '+(PL_STATE.from||'start')+' to '+(PL_STATE.to||'today')):'All time'],[''],header].concat(rows)); }
   else if(typeof accExportPDF==='function'){
     var fm=function(n){ return n===''?'':'\u20b9'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2}); };
