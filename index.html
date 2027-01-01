@@ -1357,6 +1357,29 @@ body.dash-dark #sh-exec [style*="background:#FFF8E1"]{background:rgba(234,179,8,
 body.dash-dark #sh-exec [style*="background:#E0F7FA"]{background:rgba(6,182,212,.14) !important;}
 body.dash-dark #sh-exec [style*="background:#FFE0B2"]{background:rgba(249,115,22,.18) !important;}
 body.dash-dark #sh-exec [style*="background:#E1BEE7"]{background:rgba(168,85,247,.2) !important;}
+/* Dark mode: remaining dark text and light backgrounds in the project screens */
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="color:#00695C" i],[style*="color:#00838F" i],[style*="color:#4A9AA5" i]){color:#67E8F9 !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="color:#0D2137" i],[style*="color:#111827" i],[style*="color:#1E293B" i],[style*="color:#5B7FA6" i]){color:#93C5FD !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="color:#111;" i],[style*="color:#1A1A1A" i],[style*="color:#222;" i],[style*="color:#333;" i],[style*="color:#37474F" i],[style*="color:#444;" i],[style*="color:#455A64" i],[style*="color:#546E7A" i],[style*="color:#555;" i],[style*="color:#5B8C5C" i],[style*="color:#5C8A5C" i],[style*="color:#607D8B" i],[style*="color:#616161" i],[style*="color:#666;" i],[style*="color:#6B7280" i],[style*="color:#78909C" i],[style*="color:#888;" i]){color:#CBD5E1 !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="color:#1A237E" i],[style*="color:#283593" i],[style*="color:#4A5A8A" i]){color:#A5B4FC !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="color:#4C8C5C" i],[style*="color:#558B2F" i]){color:#86EFAC !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="color:#4E342E" i],[style*="color:#7A1F1F" i],[style*="color:#E11D48" i]){color:#FCA5A5 !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="color:#5D4037" i],[style*="color:#795548" i],[style*="color:#8A5A00" i],[style*="color:#B08050" i]){color:#FDBA74 !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="color:#6A1B9A" i],[style*="color:#AD1457" i]){color:#D8B4FE !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="color:#8D6E00" i]){color:#FDE047 !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="background:#B2EBF2" i]){background:rgba(6,182,212,.14) !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="background:#BBDEFB" i],[style*="background:#EFF6FF" i],[style*="background:#F8FAFC" i]){background:rgba(59,130,246,.16) !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="background:#C8E6C9" i],[style*="background:#F1FBF4" i]){background:rgba(34,197,94,.16) !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="background:#E8E8E8" i],[style*="background:#EFEBE9" i],[style*="background:#F0F0F0" i],[style*="background:#F5F5F5" i],[style*="background:#FAFAFA" i]){background:rgba(148,163,184,.14) !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="background:#E8EAF6" i]){background:rgba(99,102,241,.18) !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="background:#F8F0FD" i]){background:rgba(168,85,247,.18) !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="background:#FEE2E2" i]){background:rgba(239,68,68,.16) !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="background:#FFF3CD" i],[style*="background:#FFFDE7" i],[style*="background:#FFFDF5" i]){background:rgba(234,179,8,.14) !important;}
+body.dash-dark :is(#app-projects,#sh-exec) :is([style*="background:#FFF8F0" i]){background:rgba(249,115,22,.16) !important;}
+body.dash-dark :is(#app-projects,#sh-exec) [style*="background:#C5CAE9" i]{background:rgba(99,102,241,.18) !important;}
+:where(body.dash-dark :is(#app-projects,#sh-exec)) button:where(:not([class])){color:var(--text);}
+/* Party-type colours are chosen by the user: lighten whatever it is */
+body.dash-dark :is(#app-projects,#sh-exec) [style*="--pc:"]{color:color-mix(in srgb,var(--pc) 45%,#fff) !important;}
 body.dash-dark #app-dashboard .dash-top{background:#0F172A;border-bottom-color:#334155;}
 body.dash-dark #app-dashboard .dt-greeting{color:#F1F5F9;}
 .dt-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;flex-wrap:wrap;}
@@ -20492,8 +20515,8 @@ function annDownloadPDF(){
 
 
 </script>
-<script src="js/registry.js?v=20270101n"></script>
-<script src="js/employee.js?v=20270101n"></script>
-<script src="js/projects.js?v=20270101n"></script>
-<script src="js/finance.js?v=20270101n"></script>
+<script src="js/registry.js?v=20270101o"></script>
+<script src="js/employee.js?v=20270101o"></script>
+<script src="js/projects.js?v=20270101o"></script>
+<script src="js/finance.js?v=20270101o"></script>
 </html>

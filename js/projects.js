@@ -3127,7 +3127,7 @@ function rrRender(){
 
       return '<div style="display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--border);">'+
         '<div style="flex:1;">'+
-          '<span style="font-size:9px;font-weight:800;padding:1px 6px;border-radius:3px;background:'+col+'15;color:'+col+';">'+(tLbl[res.exec_type]||res.exec_type)+'</span>'+
+          '<span style="font-size:9px;font-weight:800;padding:1px 6px;border-radius:3px;background:'+col+'15;--pc:'+col+';color:'+col+';">'+(tLbl[res.exec_type]||res.exec_type)+'</span>'+
           '<span style="font-size:12px;font-weight:800;margin-left:6px;">'+res.party_name+'</span>'+
           '<div style="font-size:10px;color:var(--text3);">Planned: '+planQty+' '+(res.unit||'')+' | Raised: '+raised.toFixed(2)+' | Available: '+remaining.toFixed(2)+'</div>'+
         '</div>'+
@@ -4639,7 +4639,7 @@ function execRender(){
           '<div style="padding:4px 12px 8px;">'+
             rAllot.map(function(a){
               var col=tCol[a.exec_type]||'#37474F';var lbl=tLbl[a.exec_type]||a.exec_type;
-              return '<div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--border);">'+'<span style="font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px;background:'+col+'20;color:'+col+';">'+lbl+'</span>'+
+              return '<div style="display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--border);">'+'<span style="font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px;background:'+col+'20;--pc:'+col+';color:'+col+';">'+lbl+'</span>'+
                 '<div style="flex:1;font-size:11px;font-weight:700;">'+a.party_name+'</div>'+
                 '<div style="font-size:10px;color:var(--text3);">'+a.qty+' '+(a.unit||'')+(a.rate?' @ ₹'+a.rate:'')+'</div>'+
                 '<button data-edit-allot-id="'+a.id+'" title="Edit" style="background:#E3F2FD;border:none;color:#1565C0;font-size:11px;border-radius:5px;padding:2px 7px;cursor:pointer;font-weight:800;">&#9998;</button>'+
@@ -6347,7 +6347,7 @@ function execGenerateSalesBillInvoice(billId,mode,civilHsn,civilDesc){
     '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Tax Invoice '+esc2(invoiceNo)+'</title><style>'+
     'body{font-family:Arial,sans-serif;margin:0;padding:20px;font-size:12px;color:#222;}'+
     '.header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid '+col+';padding-bottom:12px;margin-bottom:12px;}'+
-    '.co-name{font-size:18px;font-weight:900;color:'+col+';}'+
+    '.co-name{font-size:18px;font-weight:900;--pc:'+col+';color:'+col+';}'+
     'table{width:100%;border-collapse:collapse;margin:10px 0;}'+
     'th{background:'+col+';color:white;padding:7px 8px;text-align:left;font-size:10.5px;}'+
     'td{padding:6px 8px;border-bottom:1px solid #EEE;font-size:11px;}'+
@@ -7408,7 +7408,7 @@ function execRenderOrders(){
     var keys=Object.keys(numMap).sort(function(a,b){return a.localeCompare(b,undefined,{numeric:true});});
     if(!keys.length) return '';
     return '<div style="margin-bottom:16px;">'+
-      '<div style="font-size:11px;font-weight:800;color:'+col+';padding:6px 0;margin-bottom:6px;border-bottom:2px solid '+col+'20;">'+label+' ('+keys.length+')</div>'+
+      '<div style="font-size:11px;font-weight:800;--pc:'+col+';color:'+col+';padding:6px 0;margin-bottom:6px;border-bottom:2px solid '+col+'20;">'+label+' ('+keys.length+')</div>'+
       keys.map(function(num){
         var g=numMap[num];
         var docNo=docPrefix+'-'+num;
@@ -7416,13 +7416,13 @@ function execRenderOrders(){
           '<div style="width:42px;height:42px;border-radius:10px;background:'+col+'15;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">&#128196;</div>'+
           '<div style="flex:1;min-width:0;">'+
             '<div style="font-size:13px;font-weight:800;">'+docNo+
-              '<span style="font-size:10px;background:'+col+'15;color:'+col+';padding:1px 6px;border-radius:4px;font-weight:700;margin-left:6px;">'+g.items.length+' item'+(g.items.length>1?'s':'')+'</span>'+
+              '<span style="font-size:10px;background:'+col+'15;--pc:'+col+';color:'+col+';padding:1px 6px;border-radius:4px;font-weight:700;margin-left:6px;">'+g.items.length+' item'+(g.items.length>1?'s':'')+'</span>'+
             '</div>'+
             '<div style="font-size:11px;font-weight:700;color:var(--text);margin-top:2px;">'+g.party_name+'</div>'+
             '<div style="font-size:10px;color:var(--text3);">'+(tLbl[g.party_type]||g.party_type)+' &bull; '+fmtD(g.doc_date)+'</div>'+
           '</div>'+
           '<div style="text-align:right;flex-shrink:0;">'+
-            '<div style="font-size:15px;font-weight:900;color:'+col+';">&#8377;'+Math.round(g.totalAmt).toLocaleString('en-IN')+'</div>'+
+            '<div style="font-size:15px;font-weight:900;--pc:'+col+';color:'+col+';">&#8377;'+Math.round(g.totalAmt).toLocaleString('en-IN')+'</div>'+
             '<button onclick="execPrintOrderCombined(\''+docPrefix.toLowerCase()+'\',\''+num+'\')" style="background:'+col+';color:white;border:none;border-radius:6px;padding:4px 12px;font-size:10px;font-weight:800;cursor:pointer;margin-top:5px;">&#128438; Print</button>'+
             '<button onclick="execDeleteOrderGroup(\''+docPrefix.toLowerCase()+'\',\''+num+'\')" style="background:#FEE2E2;color:#C62828;border:none;border-radius:6px;padding:4px 8px;font-size:10px;font-weight:800;cursor:pointer;margin-top:5px;margin-left:4px;">&#215;</button>'+
           '</div>'+
@@ -7758,7 +7758,7 @@ function execRenderAllotted(){
           '<div style="font-size:13px;font-weight:800;">'+headerLabel+'</div>'+
           '<div style="font-size:10px;color:var(--text3);">Vendor: <b>'+headerVendor+'</b> | '+items.length+' resource'+(items.length>1?'s':'')+' | Allotted: '+(batchDate?batchDate.slice(0,10):'')+'</div>'+
         '</div>'+
-        '<div style="font-size:13px;font-weight:800;color:'+col+';">'+inr(totalAmt)+'</div>'+
+        '<div style="font-size:13px;font-weight:800;--pc:'+col+';color:'+col+';">'+inr(totalAmt)+'</div>'+
         '<button onclick="execOpenAdvanceBatch(\''+batchKey+'\')" title="Advance Payment" style="background:#F57F17;color:white;border:none;border-radius:5px;padding:4px 8px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;">&#128181; Advance</button>'+
         '<button onclick="execEditBatch(\''+batchKey+'\')" title="Edit batch" style="background:#E3F2FD;border:none;color:#1565C0;font-size:11px;border-radius:5px;padding:4px 9px;cursor:pointer;font-weight:800;flex-shrink:0;">&#9998;</button>'+
         '<button onclick="execDelBatch(\''+batchKey+'\')" title="Delete batch" style="background:none;border:none;color:#C62828;font-size:16px;cursor:pointer;flex-shrink:0;">&#215;</button>'+
@@ -7955,7 +7955,7 @@ async function execGenPartyDoc(partyKey, docType){
     'table{width:100%;border-collapse:collapse;margin:10px 0;}th{background:'+col+';color:white;padding:7px 10px;text-align:left;font-size:11px;}'+
     'td{padding:7px 10px;border-bottom:1px solid #EEE;}.tr td{font-weight:900;background:'+(docType==='wo'?'#FFF3E0':'#E3F2FD')+';}'+
     '.hdr{display:flex;justify-content:space-between;border-bottom:3px solid '+col+';padding-bottom:10px;margin-bottom:14px;}'+
-    '.cn{font-size:18px;font-weight:900;color:'+col+';}'+
+    '.cn{font-size:18px;font-weight:900;--pc:'+col+';color:'+col+';}'+
     '.ft{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px;}'+
     '.sg{border-top:1.5px solid #333;padding-top:6px;font-size:11px;color:#666;margin-top:40px;}'+
     '@media print{button{display:none;}}</style></head><body>'+
@@ -9138,7 +9138,7 @@ function execRenderDailyContent(){
     var td2='padding:7px 10px;font-size:11px;text-align:right;white-space:nowrap;';
     return '<tr style="border-bottom:1px solid var(--border);">'+
       '<td style="padding:7px 10px;">'+
-        '<span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:4px;background:'+col+'15;color:'+col+';">'+( tLbl[g.execType]||g.execType)+'</span>'+
+        '<span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:4px;background:'+col+'15;--pc:'+col+';color:'+col+';">'+( tLbl[g.execType]||g.execType)+'</span>'+
       '</td>'+
       '<td style="padding:7px 10px;font-size:11px;">'+
         (g.resName?'<div style="font-weight:800;color:#1B5E20;">'+g.resName+'</div>':'')+
@@ -9220,7 +9220,7 @@ function execRenderDailyContent(){
                 var planRes=WA_PLANNED.find(function(p){return p.id===allot.boq_exec_resource_id;})||{};
                 var resLabel=planRes.party_name||planRes.resource_category||'';
                 var label=(resLabel?resLabel+' &#8594; ':'')+r.name;
-                return '<span style="font-size:9px;background:'+col+'15;color:'+col+';border:1px solid '+col+'30;border-radius:4px;padding:2px 6px;font-weight:700;">'+
+                return '<span style="font-size:9px;background:'+col+'15;--pc:'+col+';color:'+col+';border:1px solid '+col+'30;border-radius:4px;padding:2px 6px;font-weight:700;">'+
                   (tLbl[r.type]||r.type)+': '+label+(r.qty?' \u00d7 '+fmt(r.qty)+(r.unit?' '+r.unit:''):'')+
                 '</span>';
               }).join('')+
@@ -9789,7 +9789,7 @@ async function execEditDailyEntry(entryId, itemId){
       '<input type="checkbox" class="dp-res-chk" data-allot-id="'+a.id+'" data-name="'+a.party_name+'" data-type="'+a.exec_type+'" data-unit="'+(a.unit||'')+'" '+(existingUse?'checked':'')+' style="width:15px;height:15px;accent-color:'+col+';flex-shrink:0;">'+
       '<div style="flex:1;min-width:0;">'+
         (fromStore?'<span style="font-size:9px;font-weight:800;background:#C8E6C9;color:#1B5E20;padding:1px 6px;border-radius:3px;margin-right:4px;">&#127981; Store</span>':
-          '<span style="font-size:9px;font-weight:800;padding:1px 6px;background:'+col+'15;color:'+col+';border-radius:3px;margin-right:4px;">'+(tLbl[a.exec_type]||a.exec_type)+'</span>')+
+          '<span style="font-size:9px;font-weight:800;padding:1px 6px;background:'+col+'15;--pc:'+col+';color:'+col+';border-radius:3px;margin-right:4px;">'+(tLbl[a.exec_type]||a.exec_type)+'</span>')+
         (rn?'<span style="font-size:11px;font-weight:800;color:#1B5E20;margin-right:3px;">'+rn+'</span><span style="font-size:10px;color:#78909C;">&#8594;</span>':'')+
         ' <span style="font-size:11px;font-weight:700;color:#1E293B;">'+a.party_name+'</span>'+
         '<div style="font-size:9px;color:#78909C;">'+
@@ -10042,7 +10042,7 @@ function execRenderBills(){
       grandNet=(grandNet||0)+netPayable;
       return '<div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:0;border:1px solid var(--border);border-radius:10px;margin-bottom:8px;overflow:hidden;">'+
         '<div style="padding:10px 14px;background:'+col+'10;display:flex;align-items:center;gap:8px;">'+
-          '<span style="background:'+col+'20;color:'+col+';font-size:9px;font-weight:800;padding:1px 6px;border-radius:4px;">'+(tLblS[p.type]||p.type)+'</span>'+
+          '<span style="background:'+col+'20;--pc:'+col+';color:'+col+';font-size:9px;font-weight:800;padding:1px 6px;border-radius:4px;">'+(tLblS[p.type]||p.type)+'</span>'+
           '<span style="font-size:12px;font-weight:800;color:var(--text);">'+p.name+'</span>'+
         '</div>'+
         '<div style="padding:10px 14px;background:var(--bg);text-align:right;border-left:1px solid var(--border);">'+
@@ -10568,8 +10568,8 @@ function execRenderBills(){
       partyHeader='<div style="padding:10px 14px;background:'+col+'10;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;" '+
         'onclick="var b=document.getElementById(\''+absCollapseId+'\');if(b){var open=b.style.display!==\'none\';b.style.display=open?\'none\':\'block\';this.querySelector(\'.abs-arrow\').textContent=open?\'\u25b6\':\'\u25bc\';}"'+
         '>'+
-        '<span class="abs-arrow" style="color:'+col+';font-size:11px;">&#9654;</span>'+
-        '<span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:5px;background:'+col+'20;color:'+col+';">'+(tLbl[p.type]||p.type)+'</span>'+
+        '<span class="abs-arrow" style="--pc:'+col+';color:'+col+';font-size:11px;">&#9654;</span>'+
+        '<span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:5px;background:'+col+'20;--pc:'+col+';color:'+col+';">'+(tLbl[p.type]||p.type)+'</span>'+
         '<div style="flex:1;font-size:13px;font-weight:800;color:var(--text);">'+p.name+'</div>'+
         '<button onclick="event.stopPropagation();execOpenBill(\''+key+'\',\''+projId+'\')" style="background:'+col+';color:white;border:none;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:800;cursor:pointer;">&#128203; Generate Bill</button>'+
       '</div>';
@@ -10579,8 +10579,8 @@ function execRenderBills(){
       partyHeader='<div style="padding:10px 14px;background:'+col+'10;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;" '+
         'onclick="var b=document.getElementById(\''+gbCollapseId+'\');if(b){var open=b.style.display!==\'none\';b.style.display=open?\'none\':\'block\';this.querySelector(\'.gb-arrow\').textContent=open?\'\u25b6\':\'\u25bc\';}"'+
         '>'+
-        '<span class="gb-arrow" style="color:'+col+';font-size:11px;">&#9654;</span>'+
-        '<span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:5px;background:'+col+'20;color:'+col+';">'+(tLbl[p.type]||p.type)+'</span>'+
+        '<span class="gb-arrow" style="--pc:'+col+';color:'+col+';font-size:11px;">&#9654;</span>'+
+        '<span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:5px;background:'+col+'20;--pc:'+col+';color:'+col+';">'+(tLbl[p.type]||p.type)+'</span>'+
         '<div style="flex:1;font-size:13px;font-weight:800;color:var(--text);">'+p.name+'</div>'+
         '<button onclick="event.stopPropagation();execOpenBill(\''+key+'\',\''+projId+'\')" style="background:'+col+';color:white;border:none;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:800;cursor:pointer;">&#128203; Generate Bill</button>'+
       '</div>';
@@ -10591,7 +10591,7 @@ function execRenderBills(){
     } else {
       // Fallback
       partyHeader='<div style="padding:10px 14px;background:'+col+'10;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">'+
-        '<span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:5px;background:'+col+'20;color:'+col+';">'+(tLbl[p.type]||p.type)+'</span>'+
+        '<span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:5px;background:'+col+'20;--pc:'+col+';color:'+col+';">'+(tLbl[p.type]||p.type)+'</span>'+
         '<div style="flex:1;font-size:13px;font-weight:800;color:var(--text);">'+p.name+'</div>'+
       '</div>';
       bodyHtml=billsList
