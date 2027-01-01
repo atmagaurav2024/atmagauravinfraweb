@@ -17868,6 +17868,7 @@ async function projLedgerLoad(){
     });
     rows.sort(function(a,b){ return a.date!==b.date?(a.date<b.date?-1:1):(a.inAmt?-1:1); });
     PL_STATE.rows=rows;
+    PL_STATE.open={come:plStillOpen(r[7],r[0],'sales_bill_id',r[1],billBd), pay:plStillOpen(r[8],r[2],'bill_id',r[3],billBd)};
     projLedgerRender();
   }catch(e){
     el.innerHTML='<div style="text-align:center;padding:40px;color:var(--red);">Could not load ledger: '+e.message+'</div>';
@@ -17913,6 +17914,35 @@ function projLedgerData(){
   var paid={bank:0,cash:0,petty:0,unset:0};
   rows.forEach(function(r){ if(r.outAmt) paid[plPaidVia(r.mode)]+=r.outAmt; });
   return {rows:rows,opening:opening,tin:tin,tout:tout,closing:bal,ex:ex,gin:gin,gout:gout,bin:bin,bout:bout,paid:paid,advDup:advDup};
+}
+// What is still open on one side, over all dates: bill balances (same rule as the Sales and Bills
+// screens: bill - deductions - adjusted advances - payments incl. TDS) and money held back that comes back later.
+// A deduction is only a typed name, so names like Retention / Security Deposit / Withheld count as returnable.
+var PL_RETURNABLE=/retention|retain|security|deposit|with\s*-?held|withh?old|\bheld\b|\bhold\b|\bsd\b/i;
+function plStillOpen(bills,pays,key,advs,billBd){
+  var n=function(v){ return parseFloat(v)||0; };
+  var list=function(v){ if(Array.isArray(v)) return v; try{ return v?(JSON.parse(v)||[]):[]; }catch(e){ return []; } };
+  var o={bills:0,count:0,held:0,tds:0,cuts:0,adv:0}, got={};
+  pays.forEach(function(p){ got[p[key]]=(got[p[key]]||0)+n(p.amount)+n(p.tds_amount); o.tds+=n(p.tds_amount); });
+  bills.forEach(function(b){
+    var ds=list(b.deductions), released=0;
+    ds.forEach(function(x){
+      var v=n(x.amount); if(!v||x.is_advance_adj) return;
+      if(x.released){ released+=v; return; }
+      if(x.is_tds||/\btds\b/i.test(x.head||'')) o.tds+=v;
+      else if(PL_RETURNABLE.test(x.head||'')) o.held+=v;
+      else o.cuts+=v;
+    });
+    // On party bills a released deduction is paid through the next bill, so it isn't due on this one
+    var bal=billBd(b).net-(key==='bill_id'?released:0)-(got[b.id]||0);
+    if(bal>=5){ o.bills+=bal; o.count++; }   // less than Rs 5 is round-off
+  });
+  advs.forEach(function(a){
+    o.adv+=Math.max(0,n(a.amount)-n(a.adjusted_amount));
+    list(a.deductions).forEach(function(x){ var v=n(x.amount); if(!v) return;
+      if(x.is_tds||/\btds\b/i.test(x.head||'')) o.tds+=v; else if(PL_RETURNABLE.test(x.head||'')) o.held+=v; else o.cuts+=v; });
+  });
+  o.total=o.bills+o.held; return o;
 }
 // Profit so far = (gross received - GST received) - (gross paid - GST paid).
 // An advance adjusted in a bill is already inside that bill, so its work amount is taken off once.
@@ -17968,13 +17998,22 @@ function projLedgerRender(){
   }).join('')||'<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--text3);">No payments in this period</td></tr>';
   var card=function(l,v,c){ return '<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;"><div style="font-size:10px;font-weight:700;color:var(--text3);">'+l+'</div><div style="font-size:14px;font-weight:900;color:'+c+';">'+f(v)+'</div></div>'; };
   // Cards with a breakup: shown on mouse-over on a PC, by tapping on a touch screen (see .pl-fold styles)
-  var pf=plProfit(d);
+  var pf=plProfit(d), op=S.open, cards={};
+  if(op){
+    var some=function(L){ return L.filter(function(l){ return l[1]; }); };
+    var bl=function(o){ return 'Unpaid bills'+(o.count?' ('+o.count+')':''); };
+    var extra=function(L){ L=some(L); return L.length?[['NOT COUNTED ABOVE, FOR YOUR INFORMATION',L]]:[]; };
+    var net=op.come.total-op.pay.total;
+    cards.come={label:'Still to come',total:op.come.total,color:'#2E7D32',parts:[['FROM CLIENTS',[[bl(op.come),op.come.bills],['Retention / deposit held by clients',op.come.held]]]].concat(extra([['Advances not yet adjusted in bills',op.come.adv],['TDS cut by clients (tax credit)',op.come.tds],['Other cuts by clients',op.come.cuts]])),note:'Includes GST. Work done but not yet billed is not included.'};
+    cards.pay={label:'Still to be paid',total:op.pay.total,color:'#C62828',parts:[['TO PARTIES',[[bl(op.pay),op.pay.bills],['Retention / deposit you are holding',op.pay.held]]]].concat(extra([['Advances not yet adjusted in bills',op.pay.adv],['TDS deducted (goes to government)',op.pay.tds],['Other cuts from parties',op.pay.cuts]])),note:'Includes GST. Work done by parties but not yet billed is not included.'};
+    cards.still={label:'Net still',total:net,color:net<0?'#C62828':'#1565C0',parts:[['STILL TO COME \u2212 STILL TO BE PAID',[['Still to come',op.come.total],['Less: still to be paid',-op.pay.total],['Net still',net]]]]};
+  }
   var foldCard=function(key){
     var C={
       profit:{label:'Profit so far (without GST)',total:pf.total,color:pf.total<0?'#C62828':'#2E7D32',parts:[['FROM CLIENTS',pf.income],['TO PARTIES AND EXPENSES',pf.cost],['PROFIT = INCOME \u2212 COST',[['Profit so far',pf.total]]]],note:'Only entries in this ledger. Bills with no payment yet, penalties and company overheads are not included.'},
       gross:{label:'Gross paid (bills counted once)',total:d.gout,parts:[['MADE UP OF',plGrossSplit(d)],['WHERE IT WENT',plGrossWent(d)]]},
       net:{label:'Net paid',total:d.tout,parts:[['PAID THROUGH',plPaidSplit(d)]]}
-    }[key], open=!!(S.openCards||{})[key];
+    }[key]||cards[key], open=!!(S.openCards||{})[key];
     var ln=function(l){ return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:11px;margin-top:3px;"><span style="color:var(--text2);">'+l[0]+'</span><span style="font-weight:800;color:var(--text);white-space:nowrap;">'+f(l[1])+'</span></div>'; };
     return '<button type="button" id="pl-card-'+key+'" class="pl-fold'+(open?' open':'')+'" aria-expanded="'+open+'" onmouseenter="plPlaceCard(this)" onfocus="plPlaceCard(this)" onclick="plToggleCard(\''+key+'\')">'+
       '<span class="pl-fold-h"><span>'+C.label+'</span><span class="pl-fold-a"></span></span><span style="display:block;font-size:14px;font-weight:900;color:'+(C.color||'#C62828')+';">'+f(C.total)+'</span>'+
@@ -18000,6 +18039,8 @@ function projLedgerRender(){
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:start;margin-bottom:12px;">'+
       card('Opening',d.opening,'var(--text)')+card('Base amount received',d.bin,'#2E7D32')+card('Gross received (bills counted once)',d.gin,'#2E7D32')+card('Net received',d.tin,'#2E7D32')+card('Base amount paid',d.bout,'#C62828')+foldCard('gross')+foldCard('net')+card('Net (closing)',d.closing,d.closing<0?'#C62828':'#1565C0')+(S.kind==='all'?foldCard('profit'):'')+
     '</div>'+
+    (op?'<div style="font-size:10px;font-weight:700;color:var(--text3);margin:0 0 4px;">STILL OPEN TODAY (all dates, search not applied)</div>'+
+      '<div data-sr="1" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:start;margin-bottom:12px;">'+foldCard('come')+foldCard('pay')+foldCard('still')+'</div>':'')+
     (function(){
       var ks=Object.keys(d.ex||{}); if(!ks.length) return '';
       var order=['GST','Additions','TDS','Other deductions','Advance adjusted'];
