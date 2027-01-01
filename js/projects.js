@@ -6674,8 +6674,8 @@ async function execRenderOtherExpCategory(type,label,containerId){
 
       taxSummaryHtml='<section class="pl-panel p-bal">'+plHead('GST and TDS','this project')+
         plFigs([['GST on sales (output)',inr(outputGst)],['GST on purchases (input)',inr(inputGst)],['Net GST'+(netGst>0.5?' payable':(netGst<-0.5?' credit':'')),inr(Math.abs(netGst)),netGst>0.5?'c-out':'c-in']])+
-        plFigs([['TDS payable (cut from parties)',inr(tdsPayable),tdsPayable>0?'c-out':''],['TDS receivable (cut by client)',inr(tdsReceivable),tdsReceivable>0?'c-in':'']])+
-        '<p class="pl-pnote">Taken from this project\'s bills, payments and advances, so it is not counted again in the total below. GST is filed for the whole company in Accounts, GST tab.</p></section>';
+        plFigs([['TDS payable (deducted from parties)',inr(tdsPayable),tdsPayable>0?'c-out':''],['TDS receivable (deducted by client)',inr(tdsReceivable),tdsReceivable>0?'c-in':'']])+
+        '<p class="pl-pnote">Taken from this project\'s bills, payments and advances, and not included in the total below. GST is filed at company level under Accounts, GST tab.</p></section>';
     }
 
     var loanInterestHtml='';
@@ -6703,7 +6703,7 @@ async function execRenderOtherExpCategory(type,label,containerId){
             return '<div class="pl-li"><div class="pl-p"><b>'+esc(x.lender)+'</b><span class="pl-k">'+inr(x.allocAmt)+' at '+x.rate+'%</span><div class="pl-m">Accrued '+inr(x.accrued)+' &middot; Paid '+inr(x.paid)+'</div></div>'+
               '<span class="pl-amt"><b class="'+(x.due>0.5?'c-out':'')+'">'+inr(x.due)+'</b><small>due</small></span></div>';
           }).join('')+
-          '<p class="pl-pnote">Taken from loans allocated to this project in the Loans module, so it is not counted again in the total below.</p></section>';
+          '<p class="pl-pnote">Taken from loans allocated to this project in the Loans module, and not included in the total below.</p></section>';
       }
     }
 
@@ -6715,7 +6715,7 @@ async function execRenderOtherExpCategory(type,label,containerId){
     }).join('')||'<div class="pl-empty">No '+label.toLowerCase()+' entered for this project.</div>';
 
     el.innerHTML=loanInterestHtml+taxSummaryHtml+
-      '<section class="pl-panel p-out">'+plHead(label,(type==='interest'||type==='tax')?'entered by hand':list.length+(list.length===1?' entry':' entries'),
+      '<section class="pl-panel p-out">'+plHead(label,(type==='interest'||type==='tax')?'manual entries':list.length+(list.length===1?' entry':' entries'),
         '<span class="pl-mini">Total<b class="c-out">'+inr(total)+'</b></span><button type="button" class="pl-btn sm pri" onclick="execOpenAddOtherExpense(\''+type+'\',\''+label.replace(/'/g,"\\'")+'\')">+ Add</button>')+
         rowsHtml+'</section>';
   }catch(e){
@@ -6800,7 +6800,7 @@ function execRenderSales(){
 
   if(SALES_SUBTAB==='viewbills'){
     var sBills=WA_SALES_BILLS.filter(function(b){return b.project_id===projId;});
-    if(!sBills.length){ page(empty('No sales bills yet. Make one in Generate Bill.')); return; }
+    if(!sBills.length){ page(empty('No sales bills generated yet.')); return; }
 
     // ── Per-project GST reconciliation ──────────────────────────────────
     // Output GST billed to the client on this project, and input GST paid
@@ -6817,7 +6817,7 @@ function execRenderSales(){
       .reduce(function(s,b){return s+gstOfBill(b);},0);
     var gstStrip='<section class="pl-panel p-bal">'+plHead('GST on bills','not part of project profit')+
       plFigs([['Output GST billed',m(projOutGst)],['Input GST paid',m(projInGst)],['Net',m(projOutGst-projInGst),'c-bal']])+
-      '<p class="pl-pnote">GST is settled for the whole company in Accounts, GST tab, not per project.</p></section>';
+      '<p class="pl-pnote">GST is settled at company level under Accounts, GST tab.</p></section>';
 
     var billsHtml=sBills.map(function(b){
       var items=[];try{items=b.selected_items?JSON.parse(b.selected_items):[];}catch(e){}
@@ -6878,7 +6878,7 @@ function execRenderSales(){
     for(var i=0;i<Math.max(ca.length,cb.length);i++){var diff=(ca[i]||0)-(cb[i]||0);if(diff!==0)return diff;}
     return 0;
   });
-  if(!items.length){ page(empty('No BOQ items yet. Add them in Pre-construction, BOQ first.')); return; }
+  if(!items.length){ page(empty('No BOQ items found. Please add BOQ items under Pre-construction.')); return; }
 
   // Already billed qty per item (from existing sales bills)
   var prevBilledByItem={};
@@ -6899,8 +6899,8 @@ function execRenderSales(){
     return '<tr id="sr-'+item.id+'">'+
       '<td><label class="sl-it"><input type="checkbox" class="sl-item-chk" data-item-id="'+item.id+'" data-rate="'+rate+'" '+(unbilledQty>0?'checked':'')+' onchange="slUpdateTotal()"><span>'+code(item.item_code)+esc(item.short_name||item.description||'')+'</span></label></td>'+
       '<td data-l="BOQ qty">'+boqQty+u+'</td>'+
-      '<td data-l="Done">'+qf(doneQty)+u+' <small class="'+(pct>=100?'c-in':'')+'">'+pct+'%</small></td>'+
-      '<td data-l="Billed before">'+qf(prevBilled)+'</td>'+
+      '<td data-l="Work done">'+qf(doneQty)+u+' <small class="'+(pct>=100?'c-in':'')+'">'+pct+'%</small></td>'+
+      '<td data-l="Previously billed">'+qf(prevBilled)+'</td>'+
       '<td data-l="Rate">'+m(rate)+'</td>'+
       '<td data-l="Bill qty"><input type="number" class="pl-inp sl-qty-inp" aria-label="Bill quantity" data-item-id="'+item.id+'" data-rate="'+rate+'" value="'+qf(unbilledQty)+'" min="0" step="0.01" oninput="slUpdateTotal()"></td>'+
       '<td data-l="Amount"><b id="sl-amt-'+item.id+'">'+m(amt)+'</b></td></tr>';
@@ -6930,11 +6930,11 @@ function execRenderSales(){
   var adj=function(l,id,btns){ return '<div class="sl-adj"><div class="sl-adjh"><span>'+l+'</span>'+btns.map(function(b){ return '<button type="button" class="pl-btn sm" onclick="'+b[1]+'">'+b[0]+'</button>'; }).join('')+'</div><div id="'+id+'"></div></div>'; };
 
   page('<section class="pl-panel">'+
-    plHead('Generate sales bill','quantity = work done \u2212 already billed',
+    plHead('Generate sales bill','quantity = work done \u2212 previously billed',
       '<label>Bill date <input type="date" id="sl-date" class="pl-inp" value="'+localISO()+'"></label><label>Bill ref <input type="text" id="sl-ref" class="pl-inp" placeholder="Auto"></label>')+
-    '<table class="sl-tbl" data-sw="1"><thead><tr><th>BOQ item</th><th>BOQ qty</th><th>Done</th><th>Billed before</th><th>Rate</th><th>Bill qty</th><th>Amount</th></tr></thead><tbody>'+itemRows+'</tbody></table>'+
+    '<table class="sl-tbl" data-sw="1"><thead><tr><th>BOQ item</th><th>BOQ qty</th><th>Work done</th><th>Previously billed</th><th>Rate</th><th>Bill qty</th><th>Amount</th></tr></thead><tbody>'+itemRows+'</tbody></table>'+
     total('Work amount','sl-work-subtotal')+
-    (advHtml?'<h4 class="pl-h4">Advance adjustment<small>choose the client advances to adjust in this bill</small></h4>'+advHtml:'')+
+    (advHtml?'<h4 class="pl-h4">Advance adjustment<small>select client advances to adjust against this bill</small></h4>'+advHtml:'')+
     adj('Additions','bl-add-list',[['+ Custom','blAddAddition()'],['+ Transport',"blAddPreset('Transportation','flat',0)"],['+ Loading',"blAddPreset('Loading / Unloading','flat',0)"]])+
     adj('Deductions','bl-ded-list',[['+ Deduction','blAddDeduction()']])+
     total('Net before GST','bl-net-before-gst-amt')+
@@ -12181,16 +12181,16 @@ function caRenderBlock(projId){
   var m=plMoney, fmtD=function(d){if(!d)return '—';var p=String(d).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d;};
   var advs=(WA_CLIENT_ADVANCES||[]).filter(function(a){return a.project_id===projId;});
   var addBtn='<button type="button" class="pl-btn sm pri" onclick="execOpenClientAdvance(\''+projId+'\')">+ Advance received</button>';
-  if(!advs.length) return '<section class="pl-panel p-in">'+plHead('Advances received','none yet on this project',addBtn)+'</section>';
+  if(!advs.length) return '<section class="pl-panel p-in">'+plHead('Advances received','no entries',addBtn)+'</section>';
   var totalRecv=advs.reduce(function(s,a){return s+(parseFloat(a.amount)||0);},0);
   var totalAdj=advs.reduce(function(s,a){return s+(parseFloat(a.adjusted_amount)||0);},0);
   return '<section class="pl-panel p-in">'+plHead('Advances received',advs.length+(advs.length===1?' entry':' entries'),addBtn)+
-    plFigs([['Total received',m(totalRecv),'c-in'],['Adjusted in bills',m(totalAdj)],['Not yet adjusted',m(totalRecv-totalAdj)]])+
+    plFigs([['Total received',m(totalRecv),'c-in'],['Adjusted in bills',m(totalAdj)],['Unadjusted',m(totalRecv-totalAdj)]])+
     advs.map(function(adv){
       var adjAmt=parseFloat(adv.adjusted_amount)||0, pending=Math.max(0,(parseFloat(adv.amount)||0)-adjAmt);
       return '<div class="pl-li"><span class="pl-d">'+fmtD(adv.date)+'</span>'+
         '<div class="pl-p"><b>'+esc(adv.adv_ref||'Advance')+'</b>'+(adv.purpose?'<span class="pl-k">'+esc(adv.purpose)+'</span>':'')+
-          '<div class="pl-m">'+[adv.payment_mode,adv.reference?'Ref '+adv.reference:''].filter(Boolean).map(function(t){return esc(t)+' &middot; ';}).join('')+(pending>0?'Not yet adjusted '+m(pending):'Fully adjusted')+'</div></div>'+
+          '<div class="pl-m">'+[adv.payment_mode,adv.reference?'Ref '+adv.reference:''].filter(Boolean).map(function(t){return esc(t)+' &middot; ';}).join('')+(pending>0?'Unadjusted '+m(pending):'Fully adjusted')+'</div></div>'+
         '<b class="c-in">'+m(adv.amount)+'</b>'+
         '<span class="pl-acts"><button type="button" class="pl-btn sm" onclick="execClientAdvanceReceipt(\''+adv.id+'\')">PDF</button>'+
         '<button type="button" class="pl-btn sm" onclick="execEditClientAdvance(\''+adv.id+'\')">Edit</button>'+
@@ -17703,7 +17703,7 @@ function plStillOpen(bills,pays,key,advs,billBd){
 function plProfit(d){
   var x=d.ex||{}, side=function(g,k,gl,tl){
     var gst=x[k+'|GST']||0, dup=d.advDup[k], L=[[gl,g],['Less: GST',-gst]];
-    if(dup) L.push(['Less: advance already counted',-dup]);
+    if(dup) L.push(['Less: advance adjusted in bills',-dup]);
     L.push([tl,g-gst-dup]); return L;
   };
   var i=side(d.gin,'in','Gross received','Income'), o=side(d.gout,'out','Gross paid','Cost');
@@ -17725,7 +17725,7 @@ function plGrossWent(d){
   [['TDS deducted','out|TDS'],['Other deductions','out|Other deductions'],['Advance adjusted in bills','out|Advance adjusted']].forEach(function(l){ if(x[l[1]]) out.push([l[0],x[l[1]]]); });
   var rest=Math.round((d.gout-out.reduce(function(t,l){return t+l[1];},0))*100)/100;
   // Bills count in full, so what these payments don't cover is unpaid, or paid outside the chosen dates/search
-  if(rest) out.push([Math.abs(rest)<5?'Round-off':(rest>0?'Bill balance (unpaid or not in this view)':'Paid above bill amount'),rest]);
+  if(rest) out.push([Math.abs(rest)<5?'Round-off':(rest>0?'Unpaid bill balance':'Excess paid over bill amount'),rest]);
   return out;
 }
 // [label, amount] lines for the Net paid card; they add up to Net paid
@@ -17743,17 +17743,17 @@ function projLedgerRender(){
   var pf=plProfit(d), op=S.open;
   var some=function(L){ return L.filter(function(l){ return l[1]; }); };
   var cards={
-    gross:{label:'Gross paid',total:d.gout,parts:[['Made up of',plGrossSplit(d)],['Where it went',plGrossWent(d)]]},
-    net:{label:'Net paid',total:d.tout,tone:'c-out',sub:'To parties and expenses',parts:[['Paid through',plPaidSplit(d)]]},
-    profit:{label:'Profit so far',total:pf.total,tone:tone(pf.total),sub:'Without GST',parts:[['From clients',pf.income],['To parties and expenses',pf.cost],['Profit = income \u2212 cost',[['Profit so far',pf.total]]]],note:'Only entries in this ledger. Bills with no payment yet, penalties and company overheads are not included.'}
+    gross:{label:'Gross paid',total:d.gout,parts:[['Components',plGrossSplit(d)],['Settlement',plGrossWent(d)]]},
+    net:{label:'Net paid',total:d.tout,tone:'c-out',sub:'To parties and expenses',parts:[['Mode of payment',plPaidSplit(d)]]},
+    profit:{label:'Profit to date',total:pf.total,tone:tone(pf.total),sub:'Excluding GST',parts:[['From clients',pf.income],['To parties and expenses',pf.cost],['Profit = income \u2212 cost',[['Profit to date',pf.total]]]],note:'Based on ledger entries. Excludes bills without any payment, penalties and company overheads.'}
   };
   if(op){
     var bl=function(o){ return 'Unpaid bills'+(o.count?' ('+o.count+')':''); };
-    var extra=function(L){ L=some(L); return L.length?[['Not counted above, for your information',L]]:[]; };
+    var extra=function(L){ L=some(L); return L.length?[['Memo items (not included above)',L]]:[]; };
     var net=op.come.total-op.pay.total;
-    cards.come={label:'Still to come',tone:op.come.total?'c-in':'',total:op.come.total,parts:[['From clients',[[bl(op.come),op.come.bills],['Retention / deposit held by clients',op.come.held]]]].concat(extra([['Advances not yet adjusted in bills',op.come.adv],['TDS cut by clients (tax credit)',op.come.tds],['Other cuts by clients',op.come.cuts]])),note:'Includes GST. Work done but not yet billed is not included.'};
-    cards.pay={label:'Still to be paid',tone:op.pay.total?'c-out':'',total:op.pay.total,parts:[['To parties',[[bl(op.pay),op.pay.bills],['Retention / deposit you are holding',op.pay.held]]]].concat(extra([['Advances not yet adjusted in bills',op.pay.adv],['TDS deducted (goes to government)',op.pay.tds],['Other cuts from parties',op.pay.cuts]])),note:'Includes GST. Work done by parties but not yet billed is not included.'};
-    cards.still={label:'Net still',total:net,strong:1,tone:net<0?'pl-neg':'c-bal',parts:[['Still to come \u2212 still to be paid',[['Still to come',op.come.total],['Less: still to be paid',-op.pay.total],['Net still',net]]]]};
+    cards.come={label:'Receivable',tone:op.come.total?'c-in':'',total:op.come.total,parts:[['From clients',[[bl(op.come),op.come.bills],['Retention / security deposit held by clients',op.come.held]]]].concat(extra([['Unadjusted advances',op.come.adv],['TDS deducted by clients (tax credit)',op.come.tds],['Other deductions by clients',op.come.cuts]])),note:'Inclusive of GST. Excludes unbilled work.'};
+    cards.pay={label:'Payable',tone:op.pay.total?'c-out':'',total:op.pay.total,parts:[['To parties',[[bl(op.pay),op.pay.bills],['Retention / security deposit held',op.pay.held]]]].concat(extra([['Unadjusted advances',op.pay.adv],['TDS deducted (payable to government)',op.pay.tds],['Other deductions from parties',op.pay.cuts]])),note:'Inclusive of GST. Excludes work not yet billed by parties.'};
+    cards.still={label:'Net outstanding',total:net,strong:1,tone:net<0?'pl-neg':'c-bal',parts:[['Receivable \u2212 payable',[['Receivable',op.come.total],['Less: payable',-op.pay.total],['Net outstanding',net]]]]};
   }
   var fold=function(key,kind){
     var C=cards[key], open=!!(S.openCards||{})[key];
@@ -17770,7 +17770,7 @@ function projLedgerRender(){
     var rest=Math.round((gross-cuts.reduce(function(t,l){return t+l[1];},0)-netAmt)*100)/100;
     return line('Base amount',base)+line('GST',x[k+'|GST']||0)+(x[k+'|Additions']?line('Other additions',x[k+'|Additions']):'')+grossRow+
       cuts.map(function(l){ return line('Less: '+l[0].replace(/^[AO]/,function(c){return c.toLowerCase();}),-l[1]); }).join('')+
-      (rest?line(Math.abs(rest)<5?'Round-off':(rest>0?'Less: unpaid bill balance':'Paid above bill amount'),-rest):'')+
+      (rest?line(Math.abs(rest)<5?'Round-off':(rest>0?'Less: unpaid bill balance':'Excess paid over bill amount'),-rest):'')+
       line(netLabel,netAmt,1);
   };
   var panel=function(c,t,sub,body){ return '<section class="pl-panel '+c+'"><h3>'+t+(sub?'<small>'+sub+'</small>':'')+'</h3>'+body+'</section>'; };
@@ -17814,9 +17814,9 @@ function projLedgerRender(){
       kpi('Net (closing)',d.closing,d.closing<0?'pl-neg':'c-bal',S.from?'Includes opening '+f(d.opening):'Received \u2212 paid')+
       (S.kind==='all'?fold('profit','pl-kpi'):'')+'</div>'+
     '<div class="pl-panels">'+
-      panel('p-in','Received','from clients',side('in',d.bin,d.gin,d.tin,line('Gross received',d.gin,1),'Net received','TDS cut by clients'))+
+      panel('p-in','Received','from clients',side('in',d.bin,d.gin,d.tin,line('Gross received',d.gin,1),'Net received','TDS deducted by clients'))+
       panel('p-out','Paid','to parties and expenses',side('out',d.bout,d.gout,d.tout,fold('gross','pl-row pl-strong'),'Net paid','TDS deducted'))+
-      (op?panel('p-bal','Still open today','all dates',fold('come','pl-row')+fold('pay','pl-row')+fold('still','pl-row')):'')+
+      (op?panel('p-bal','Outstanding','as on date',fold('come','pl-row')+fold('pay','pl-row')+fold('still','pl-row')):'')+
     '</div>'+
     '<section class="pl-tbl"><h3>Entries<small>'+d.rows.length+(d.rows.length===1?' entry':' entries')+'</small></h3>'+
       (body?'<div class="pl-tr pl-th"><div>Date</div><div>Particulars</div><div>Mode</div><div class="pl-n">Gross</div><div class="pl-n">Received</div><div class="pl-n">Paid</div><div class="pl-n">Balance</div></div>'+body+
