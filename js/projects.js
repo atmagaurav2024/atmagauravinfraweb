@@ -6437,32 +6437,21 @@ var OTHEREXP_SUBTAB='pettyexp'; // pettyexp | interest | tax | depreciation
 function otherExpSubTab(tab){ OTHEREXP_SUBTAB=tab; execRenderOtherExpenses(); }
 
 var OTHEREXP_CATS=[
-  {id:'pettyexp',      label:'Petty Expenses',     icon:'🧾'},
-  {id:'interest',      label:'Interest Expenses',  icon:'💳'},
-  {id:'tax',           label:'Taxes',              icon:'🧮'},
-  {id:'depreciation',  label:'Depreciation',       icon:'📉'}
+  {id:'pettyexp',      label:'Petty Expenses'},
+  {id:'interest',      label:'Interest Expenses'},
+  {id:'tax',           label:'Taxes'},
+  {id:'depreciation',  label:'Depreciation'}
 ];
 
 function execRenderOtherExpenses(){
   var el=document.getElementById('exec-content');if(!el)return;
-  var tabBar='<div style="display:flex;align-items:center;gap:0;border-bottom:2px solid var(--border);margin-bottom:0;background:var(--card-bg);position:sticky;top:0;z-index:10;overflow-x:auto;">'+
-    OTHEREXP_CATS.map(function(t){
-      var active=OTHEREXP_SUBTAB===t.id;
-      return '<button onclick="otherExpSubTab(\''+t.id+'\')" style="'+
-        'padding:10px 16px;font-size:11px;font-weight:800;border:none;cursor:pointer;white-space:nowrap;'+
-        'background:'+(active?'white':'#F8FAFC')+';'+
-        'color:'+(active?'#4A148C':'#94A3B8')+';'+
-        'border-bottom:'+(active?'2px solid #4A148C':'2px solid transparent')+';'+
-        'margin-bottom:-2px;">'+t.icon+' '+t.label+'</button>';
-    }).join('')+
-  '</div>';
-  el.innerHTML=tabBar+'<div id="otherexp-body"></div>';
+  el.innerHTML='<div class="pl">'+plTabs(OTHEREXP_CATS,OTHEREXP_SUBTAB,'otherExpSubTab')+'<div id="otherexp-body"></div></div>';
 
   if(OTHEREXP_SUBTAB==='pettyexp'){
     execRenderPettyExpenses('otherexp-body');
   } else {
     var cat=OTHEREXP_CATS.find(function(c){return c.id===OTHEREXP_SUBTAB;});
-    execRenderOtherExpCategory(cat.id,cat.label,cat.icon,'otherexp-body');
+    execRenderOtherExpCategory(cat.id,cat.label,'otherexp-body');
   }
 }
 
@@ -6472,7 +6461,6 @@ async function execRenderPettyExpenses(containerId){
   var el=document.getElementById(containerId||'exec-content');if(!el)return;
   var projId=PROJ_MOD_SEL_ID||(document.getElementById('exec-proj-sel')||{}).value||'';
   var proj=PROJ_DATA.find(function(p){return p.id===projId;})||{};
-  var inr=function(n){return '₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:0});};
   var fmtD2=function(d){if(!d)return '—';var p=String(d).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d;};
 
   el.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);">⏳ Loading...</div>';
@@ -6519,28 +6507,14 @@ async function execRenderPettyExpenses(containerId){
     var total=filtered.reduce(function(s,x){return s+x._allocAmt;},0);
 
     var rowsHtml=filtered.map(function(x){
-      return '<div style="background:var(--card-bg);border-radius:12px;border:1px solid var(--border);padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;box-shadow:var(--shadow);">'+
-        '<div style="display:flex;align-items:center;gap:10px;">'+
-          '<div style="width:36px;height:36px;border-radius:10px;background:#FFEBEE;display:flex;align-items:center;justify-content:center;font-size:16px;">🧾</div>'+
-          '<div>'+
-            '<div style="font-size:13px;font-weight:800;">'+(x.category||'Expense')+(x._isSplit?' <span style="font-size:9px;font-weight:800;background:#EDE7F6;color:#7B1FA2;padding:1px 6px;border-radius:4px;margin-left:4px;">SPLIT'+(x.distribution_method==='contract'?' · CONTRACT RATIO':' · EQUAL')+'</span>':'')+'</div>'+
-            '<div style="font-size:11px;color:var(--text3);">'+empName(x.emp_id)+(x.description?' · '+x.description:'')+' · '+fmtD2(x.date)+(x.bill_no?' · Bill# '+x.bill_no:'')+'</div>'+
-          '</div>'+
-        '</div>'+
-        '<div style="text-align:right;">'+
-          '<div style="font-size:15px;font-weight:900;color:#C62828;">-'+inr(x._allocAmt)+'</div>'+
-          (x._isSplit?'<div style="font-size:9.5px;color:var(--text3);">of '+inr(x.amount)+' total</div>':'')+
-        '</div>'+
-      '</div>';
-    }).join('')||'<div style="text-align:center;padding:40px;color:var(--text3);">No petty cash expenses recorded for this project</div>';
+      return '<div class="pl-li"><span class="pl-d">'+fmtD2(x.date)+'</span>'+
+        '<div class="pl-p"><b>'+esc(x.category||'Expense')+'</b>'+(x._isSplit?'<span class="pl-k">Split '+(x.distribution_method==='contract'?'by contract ratio':'equally')+'</span>':'')+
+          '<div class="pl-m">'+[empName(x.emp_id),x.description,x.bill_no?'Bill '+x.bill_no:''].filter(Boolean).map(esc).join(' &middot; ')+'</div></div>'+
+        '<span class="pl-amt"><b class="c-out">'+plMoney(x._allocAmt)+'</b>'+(x._isSplit?'<small>of '+plMoney(x.amount)+'</small>':'')+'</span></div>';
+    }).join('')||'<div class="pl-empty">No petty cash expenses recorded for this project.</div>';
 
-    el.innerHTML=
-      '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 4px 4px;">'+
-        '<div style="font-size:13px;font-weight:800;color:var(--text);">Petty Expenses — '+(proj.name||'')+'</div>'+
-        '<div style="font-size:15px;font-weight:900;color:#C62828;">Total: '+inr(total)+'</div>'+
-      '</div>'+
-      '<div style="font-size:10.5px;color:var(--text3);padding:0 4px 10px;">Cash expenditure recorded in Site Cash Manager against this project only.</div>'+
-      rowsHtml;
+    el.innerHTML='<section class="pl-panel p-out">'+plHead('Petty expenses',filtered.length+(filtered.length===1?' entry':' entries'),'<span class="pl-mini">Total<b class="c-out">'+plMoney(total)+'</b></span>')+
+      rowsHtml+'</section><p class="pl-foot">Cash spending recorded in Site Cash Manager for this project only.</p>';
   }catch(e){
     console.error(e);
     el.innerHTML='<div style="text-align:center;padding:40px;color:var(--red);">Error loading petty expenses</div>';
@@ -6627,11 +6601,11 @@ function projLoanAllocInterestPaid(alloc, loan, txns){
 // ── Interest / Taxes / Depreciation sub-tabs ──────────────────────────────
 // All three share the same simple model: entries in `other_expenses`,
 // scoped to this project via project_id and distinguished by `type`.
-async function execRenderOtherExpCategory(type,label,icon,containerId){
+async function execRenderOtherExpCategory(type,label,containerId){
   var el=document.getElementById(containerId||'exec-content');if(!el)return;
   var projId=PROJ_MOD_SEL_ID||(document.getElementById('exec-proj-sel')||{}).value||'';
   var proj=PROJ_DATA.find(function(p){return p.id===projId;})||{};
-  var inr=function(n){return '₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:0});};
+  var inr=plMoney;
   var fmtD2=function(d){if(!d)return '—';var p=String(d).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d;};
 
   el.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);">⏳ Loading...</div>';
@@ -6698,22 +6672,10 @@ async function execRenderOtherExpCategory(type,label,icon,containerId){
       var tdsPaymentsRecv=(WA_SALES_PAYMENTS||[]).reduce(function(s,p){return s+(parseFloat(p.tds_amount)||0);},0);
       var tdsReceivable=tdsAdvRecv+tdsPaymentsRecv;
 
-      taxSummaryHtml=
-        '<div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin:0 4px 10px;">'+
-          '<div style="font-size:11.5px;font-weight:800;color:#4A148C;">🧾 GST &amp; TDS — this project</div>'+
-          '<div style="font-size:9px;font-weight:800;color:#7B1FA2;text-transform:uppercase;margin-top:8px;">GST</div>'+
-          '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:4px;">'+
-            '<div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;">Output (on sales)</div><div style="font-size:14px;font-weight:900;color:#4A148C;">'+inr(outputGst)+'</div></div>'+
-            '<div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;">Input / ITC (on purchases)</div><div style="font-size:14px;font-weight:900;color:#2E7D32;">'+inr(inputGst)+'</div></div>'+
-            '<div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;">Net</div><div style="font-size:14px;font-weight:900;color:'+(netGst>0.5?'#C62828':'#2E7D32')+';">'+inr(Math.abs(netGst))+(netGst>0.5?' payable':(netGst<-0.5?' credit':''))+'</div></div>'+
-          '</div>'+
-          '<div style="font-size:9px;font-weight:800;color:#7B1FA2;text-transform:uppercase;margin-top:10px;">TDS</div>'+
-          '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:4px;">'+
-            '<div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;">Payable (deducted from vendors)</div><div style="font-size:14px;font-weight:900;color:#C62828;">'+inr(tdsPayable)+'</div></div>'+
-            '<div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;">Receivable (deducted by client)</div><div style="font-size:14px;font-weight:900;color:#2E7D32;">'+inr(tdsReceivable)+'</div></div>'+
-          '</div>'+
-          '<div style="font-size:9.5px;color:var(--text3);margin-top:8px;">From bills, payments and advances recorded for this project — not a manual entry below, so it isn\'t double-counted in Total. Company-wide GST filing/settlement lives in Accounts → GST; this is this project\'s share only.</div>'+
-        '</div>';
+      taxSummaryHtml='<section class="pl-panel p-bal">'+plHead('GST and TDS','this project')+
+        plFigs([['GST on sales (output)',inr(outputGst)],['GST on purchases (input)',inr(inputGst)],['Net GST'+(netGst>0.5?' payable':(netGst<-0.5?' credit':'')),inr(Math.abs(netGst)),netGst>0.5?'c-out':'c-in']])+
+        plFigs([['TDS payable (cut from parties)',inr(tdsPayable),tdsPayable>0?'c-out':''],['TDS receivable (cut by client)',inr(tdsReceivable),tdsReceivable>0?'c-in':'']])+
+        '<p class="pl-pnote">Taken from this project\'s bills, payments and advances, so it is not counted again in the total below. GST is filed for the whole company in Accounts, GST tab.</p></section>';
     }
 
     var loanInterestHtml='';
@@ -6735,54 +6697,27 @@ async function execRenderOtherExpCategory(type,label,icon,containerId){
       var loanPaidTotal=loanRows.reduce(function(s,x){return s+x.paid;},0);
       var loanDueTotal=loanRows.reduce(function(s,x){return s+x.due;},0);
       if(loanRows.length){
-        loanInterestHtml=
-          '<div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin:0 4px 10px;">'+
-            '<div style="font-size:11.5px;font-weight:800;color:#E65100;">🏦 Loan-Allocated Interest (this project\'s share)</div>'+
-            '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px;">'+
-              '<div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;">Accrued</div><div style="font-size:14px;font-weight:900;color:#E65100;">'+inr(loanTotal)+'</div></div>'+
-              '<div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;">Paid</div><div style="font-size:14px;font-weight:900;color:#2E7D32;">'+inr(loanPaidTotal)+'</div></div>'+
-              '<div><div style="font-size:9px;color:var(--text3);text-transform:uppercase;">Due</div><div style="font-size:14px;font-weight:900;color:'+(loanDueTotal>0.5?'#C62828':'#2E7D32')+';">'+inr(loanDueTotal)+'</div></div>'+
-            '</div>'+
-            '<div style="font-size:10px;color:var(--text3);margin-top:6px;">From loans allocated to this project in the Loans module — not a manual entry below, so it isn\'t double-counted in Total. "Paid" is this project\'s share of the same interest payments recorded in the Loans module, so it reconciles directly with what\'s shown there.</div>'+
-            loanRows.map(function(x){
-              return '<div style="margin-top:6px;padding-top:6px;border-top:1px solid #FFE0B2;font-size:10.5px;">'+
-                '<div style="color:var(--text3);">'+x.lender+' · '+inr(x.allocAmt)+' @ '+x.rate+'%</div>'+
-                '<div style="display:flex;gap:12px;margin-top:2px;color:var(--text3);">'+
-                  '<span>accrued <b style="color:#E65100;">'+inr(x.accrued)+'</b></span>'+
-                  '<span>paid <b style="color:#2E7D32;">'+inr(x.paid)+'</b></span>'+
-                  '<span>due <b style="color:'+(x.due>0.5?'#C62828':'#2E7D32')+';">'+inr(x.due)+'</b></span>'+
-                '</div>'+
-              '</div>';
-            }).join('')+
-          '</div>';
+        loanInterestHtml='<section class="pl-panel p-bal">'+plHead('Loan interest','this project\'s share')+
+          plFigs([['Accrued',inr(loanTotal)],['Paid',inr(loanPaidTotal),'c-in'],['Due',inr(loanDueTotal),loanDueTotal>0.5?'c-out':'']])+
+          loanRows.map(function(x){
+            return '<div class="pl-li"><div class="pl-p"><b>'+esc(x.lender)+'</b><span class="pl-k">'+inr(x.allocAmt)+' at '+x.rate+'%</span><div class="pl-m">Accrued '+inr(x.accrued)+' &middot; Paid '+inr(x.paid)+'</div></div>'+
+              '<span class="pl-amt"><b class="'+(x.due>0.5?'c-out':'')+'">'+inr(x.due)+'</b><small>due</small></span></div>';
+          }).join('')+
+          '<p class="pl-pnote">Taken from loans allocated to this project in the Loans module, so it is not counted again in the total below.</p></section>';
       }
     }
 
     var rowsHtml=list.map(function(x){
-      return '<div style="background:var(--card-bg);border-radius:12px;border:1px solid var(--border);padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;justify-content:space-between;box-shadow:var(--shadow);">'+
-        '<div style="display:flex;align-items:center;gap:10px;">'+
-          '<div style="width:36px;height:36px;border-radius:10px;background:#F3E5F5;display:flex;align-items:center;justify-content:center;font-size:16px;">'+icon+'</div>'+
-          '<div>'+
-            '<div style="font-size:13px;font-weight:800;">'+(x.description||label)+'</div>'+
-            '<div style="font-size:11px;color:var(--text3);">'+fmtD2(x.date)+(x.remarks?' · '+x.remarks:'')+'</div>'+
-          '</div>'+
-        '</div>'+
-        '<div style="display:flex;align-items:center;gap:10px;">'+
-          '<div style="font-size:15px;font-weight:900;color:#C62828;">-'+inr(x.amount)+'</div>'+
-          '<button onclick="execDeleteOtherExpense(\''+x.id+'\',\''+type+'\')" style="background:none;border:none;color:#C62828;cursor:pointer;font-size:15px;">&#128465;</button>'+
-        '</div>'+
-      '</div>';
-    }).join('')||'<div style="text-align:center;padding:40px;color:var(--text3);">No '+label.toLowerCase()+' recorded for this project</div>';
+      return '<div class="pl-li"><span class="pl-d">'+fmtD2(x.date)+'</span>'+
+        '<div class="pl-p"><b>'+esc(x.description||label)+'</b>'+(x.remarks?'<div class="pl-m">'+esc(x.remarks)+'</div>':'')+'</div>'+
+        '<b class="c-out">'+inr(x.amount)+'</b>'+
+        '<button type="button" class="pl-x" aria-label="Delete entry" title="Delete entry" onclick="execDeleteOtherExpense(\''+x.id+'\',\''+type+'\')">&#215;</button></div>';
+    }).join('')||'<div class="pl-empty">No '+label.toLowerCase()+' entered for this project.</div>';
 
-    el.innerHTML=
-      '<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 4px 4px;">'+
-        '<div style="font-size:13px;font-weight:800;color:var(--text);">'+icon+' '+label+' — '+(proj.name||'')+'</div>'+
-        '<button onclick="execOpenAddOtherExpense(\''+type+'\',\''+label.replace(/'/g,"\\'")+'\')" style="background:#4A148C;color:white;border:none;border-radius:8px;padding:6px 12px;font-size:11px;font-weight:800;cursor:pointer;">+ Add</button>'+
-      '</div>'+
-      loanInterestHtml+
-      taxSummaryHtml+
-      '<div style="font-size:15px;font-weight:900;color:#C62828;padding:0 4px 10px;">Total'+((type==='interest'||type==='tax')?' (manual entries)':'')+': '+inr(total)+'</div>'+
-      rowsHtml;
+    el.innerHTML=loanInterestHtml+taxSummaryHtml+
+      '<section class="pl-panel p-out">'+plHead(label,(type==='interest'||type==='tax')?'entered by hand':list.length+(list.length===1?' entry':' entries'),
+        '<span class="pl-mini">Total<b class="c-out">'+inr(total)+'</b></span><button type="button" class="pl-btn sm pri" onclick="execOpenAddOtherExpense(\''+type+'\',\''+label.replace(/'/g,"\\'")+'\')">+ Add</button>')+
+        rowsHtml+'</section>';
   }catch(e){
     console.error(e);
     el.innerHTML='<div style="text-align:center;padding:40px;color:var(--red);">Error loading '+label.toLowerCase()+'</div>';
@@ -6838,38 +6773,34 @@ async function execDeleteOtherExpense(id,type){
   }catch(e){toast('Error: '+e.message,'error');}
 }
 
+// ── Shared pieces of the Project Overview look (.pl styles) ──
+function plTabs(list,active,fn,right){
+  return '<div class="pl-tabs" role="tablist" data-sr="1">'+list.map(function(t){
+    var on=active===t.id;
+    return '<button type="button" role="tab" aria-selected="'+on+'" class="'+(on?'on':'')+'" onclick="'+fn+'(\''+t.id+'\')">'+t.label+'</button>';
+  }).join('')+(right?'<span class="pl-exp">'+right+'</span>':'')+'</div>';
+}
+function plHead(title,small,right){ return '<div class="pl-hd"><h3>'+title+(small?'<small>'+small+'</small>':'')+'</h3><div class="pl-ha">'+(right||'')+'</div></div>'; }
+function plFigs(list){ return '<div class="pl-figs">'+list.map(function(x){ return '<div><span>'+x[0]+'</span><b class="'+(x[2]||'')+'">'+x[1]+'</b></div>'; }).join('')+'</div>'; }
+function plToggleBody(id,head){
+  var b=document.getElementById(id); if(!b) return;
+  var open=b.style.display==='none'; b.style.display=open?'block':'none';
+  var c=head.querySelector('.pl-chev'); if(c) c.setAttribute('aria-expanded',open);
+}
+
 function execRenderSales(){
   var el=document.getElementById('exec-content');if(!el)return;
   var projId=PROJ_MOD_SEL_ID||(document.getElementById('exec-proj-sel')||{}).value||'';
-  var inr=function(n){return '\u20b9'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:0});};
   var fmtD=function(d){if(!d)return '\u2014';var p=String(d).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d;};
-
-  var tabs=[
-    {id:'genbill', label:'Generate Bill'},
-    {id:'viewbills',label:'View Bills'}
-  ];
-  var tabBar='<div style="display:flex;align-items:center;gap:0;border-bottom:2px solid var(--border);margin-bottom:0;background:var(--card-bg);position:sticky;top:0;z-index:10;">'+
-    tabs.map(function(t){
-      var active=SALES_SUBTAB===t.id;
-      return '<button onclick="salesSubTab(\''+t.id+'\')" style="'+
-        'padding:10px 18px;font-size:11px;font-weight:800;border:none;cursor:pointer;'+
-        'background:'+(active?'white':'#F8FAFC')+';'+
-        'color:'+(active?'#4A148C':'#94A3B8')+';'+
-        'border-bottom:'+(active?'2px solid #4A148C':'2px solid transparent')+';'+
-        'margin-bottom:-2px;">'+t.label+'</button>';
-    }).join('')+
-    '<div style="flex:1;"></div>'+
-    '<button onclick="salesRegDownloadExcel()" style="background:#2E7D32;color:white;border:none;border-radius:8px;padding:6px 10px;font-size:11px;font-weight:800;cursor:pointer;margin-right:8px;">&#128202; Excel</button>'+
-    '<button onclick="salesRegDownloadPDF()" style="background:#C62828;color:white;border:none;border-radius:8px;padding:6px 10px;font-size:11px;font-weight:800;cursor:pointer;margin-right:8px;">&#128196; PDF</button>'+
-  '</div>';
+  var m=plMoney, qf=function(n){ return n.toFixed(2).replace(/\.?0+$/,''); };
+  var code=function(c){ return c?'<span class="pl-code">'+esc(c)+'</span>':''; };
+  var page=function(body){ el.innerHTML='<div class="pl">'+plTabs([{id:'genbill',label:'Generate Bill'},{id:'viewbills',label:'View Bills'}],SALES_SUBTAB,'salesSubTab',
+    '<button type="button" class="pl-btn" onclick="salesRegDownloadExcel()">Excel</button><button type="button" class="pl-btn" onclick="salesRegDownloadPDF()">PDF</button>')+caRenderBlock(projId)+body+'</div>'; };
+  var empty=function(t){ return '<section class="pl-panel"><div class="pl-empty">'+t+'</div></section>'; };
 
   if(SALES_SUBTAB==='viewbills'){
-    // View generated sales bills
     var sBills=WA_SALES_BILLS.filter(function(b){return b.project_id===projId;});
-    if(!sBills.length){
-      el.innerHTML=tabBar+'<div style="padding:10px;">'+caRenderBlock(projId)+'</div>'+'<div style="text-align:center;padding:40px;color:var(--text3);">No sales bills generated yet</div>';
-      return;
-    }
+    if(!sBills.length){ page(empty('No sales bills yet. Make one in Generate Bill.')); return; }
 
     // ── Per-project GST reconciliation ──────────────────────────────────
     // Output GST billed to the client on this project, and input GST paid
@@ -6884,15 +6815,10 @@ function execRenderSales(){
     var projInGst=(typeof WA_BILLS!=='undefined'?WA_BILLS:[])
       .filter(function(b){return b.project_id===projId;})
       .reduce(function(s,b){return s+gstOfBill(b);},0);
-    var gstStrip='<div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin:10px 0;">'+
-      '<div style="font-size:11px;font-weight:900;color:#4A148C;margin-bottom:6px;">&#127974; GST on this Project <span style="font-weight:600;color:var(--text3);">(reconciliation only \u2014 not part of project profit)</span></div>'+
-      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">'+
-        '<div><div style="font-size:9.5px;color:var(--text3);">OUTPUT GST BILLED</div><div style="font-size:14px;font-weight:900;color:#E65100;">'+inr(projOutGst)+'</div></div>'+
-        '<div><div style="font-size:9.5px;color:var(--text3);">INPUT GST PAID</div><div style="font-size:14px;font-weight:900;color:#2E7D32;">'+inr(projInGst)+'</div></div>'+
-        '<div><div style="font-size:9.5px;color:var(--text3);">NET</div><div style="font-size:14px;font-weight:900;color:var(--text);">'+inr(projOutGst-projInGst)+'</div></div>'+
-      '</div>'+
-      '<div style="font-size:9.5px;color:var(--text3);margin-top:6px;">GST is settled company-wide in Accounts &rarr; GST tab, not per project.</div>'+
-    '</div>';
+    var gstStrip='<section class="pl-panel p-bal">'+plHead('GST on bills','not part of project profit')+
+      plFigs([['Output GST billed',m(projOutGst)],['Input GST paid',m(projInGst)],['Net',m(projOutGst-projInGst),'c-bal']])+
+      '<p class="pl-pnote">GST is settled for the whole company in Accounts, GST tab, not per project.</p></section>';
+
     var billsHtml=sBills.map(function(b){
       var items=[];try{items=b.selected_items?JSON.parse(b.selected_items):[];}catch(e){}
       var adds=[];try{adds=b.additions?JSON.parse(b.additions):[];}catch(e){}
@@ -6901,95 +6827,46 @@ function execRenderSales(){
       var gstAdds=adds.filter(function(a){return a.is_gst;});
       var workAmt=items.reduce(function(s,x){return s+(parseFloat(x.amount)||0);},0);
       var addAmt=nonGstAdds.reduce(function(s,a){return s+(parseFloat(a.amount)||0);},0);
-      var gstAmt=gstAdds.reduce(function(s,a){return s+(parseFloat(a.amount)||0);},0);
       var dedAmt=deds.reduce(function(s,d){return s+(parseFloat(d.amount)||0);},0);
-      var netBeforeGst=workAmt+addAmt-dedAmt;
-      var collapseId='sb-'+b.id;
-      return '<div style="background:var(--card-bg);border-radius:12px;border:1px solid var(--border);margin-bottom:10px;overflow:hidden;">'+
-        '<div style="padding:10px 14px;display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;background:var(--bg);" '+
-          'onclick="var bd=document.getElementById(\''+collapseId+'\');if(bd){var op=bd.style.display!==\'none\';bd.style.display=op?\'none\':\'block\';this.querySelector(\'.sb-arrow\').textContent=op?\'\u25b6\':\'\u25bc\';}">'+
-          '<span class="sb-arrow" style="color:#7B1FA2;font-size:11px;">&#9654;</span>'+
-          '<div style="flex:1;">'+
-            '<div style="font-size:13px;font-weight:800;">'+(b.bill_ref||'Sales Bill #'+b.bill_number)+'</div>'+
-            '<div style="font-size:10px;color:var(--text3);">'+fmtD(b.bill_date)+'</div>'+
-          '</div>'+
-          '<div style="text-align:right;">'+
-            '<div style="font-size:14px;font-weight:900;color:#4A148C;">'+inr(b.bill_amount)+'</div>'+
-            '<div style="display:flex;gap:4px;margin-top:4px;">'+
-              '<button onclick="event.stopPropagation();execSalesBillPay(\''+b.id+'\','+b.bill_amount+')" style="background:#2E7D32;color:white;border:none;border-radius:5px;padding:3px 8px;font-size:10px;font-weight:700;cursor:pointer;">+ Pay</button>'+
-              '<button onclick="event.stopPropagation();execEditSalesBill(\''+b.id+'\')" style="background:#1565C0;color:white;border:none;border-radius:5px;padding:3px 8px;font-size:10px;font-weight:700;cursor:pointer;">&#9998; Edit</button>'+
-              '<button onclick="event.stopPropagation();execPrintSalesBill(\''+b.id+'\')" style="background:#4A148C;color:white;border:none;border-radius:5px;padding:3px 8px;font-size:10px;font-weight:700;cursor:pointer;">&#128438; PDF</button>'+
-              '<button onclick="event.stopPropagation();execDelSalesBill(\''+b.id+'\')" style="background:none;border:none;color:#C62828;cursor:pointer;font-size:15px;">&#215;</button>'+
-            '</div>'+
+      var bPays=(WA_SALES_PAYMENTS||[]).filter(function(p){return p.sales_bill_id===b.id;});
+      var paidAmt=bPays.reduce(function(s,p){return s+(parseFloat(p.amount)||0)+(parseFloat(p.tds_amount)||0);},0);
+      var balDue=(parseFloat(b.bill_amount)||0)-paidAmt;
+      var id='sb-'+b.id;
+      var line=function(l,v,strong){ return '<div class="pl-row'+(strong?' pl-strong':'')+'"><span class="pl-l">'+l+'</span><span class="pl-v">'+v+'</span></div>'; };
+      return '<section class="pl-panel">'+
+        '<div class="pl-hd pl-click" onclick="plToggleBody(\''+id+'\',this)">'+
+          '<button type="button" class="pl-chev" aria-expanded="false" aria-label="Show bill details"></button>'+
+          '<h3>'+esc(b.bill_ref||'Sales Bill #'+b.bill_number)+'<small>'+fmtD(b.bill_date)+'</small></h3>'+
+          '<div class="pl-ha">'+
+            '<span class="pl-mini">Bill amount<b>'+m(b.bill_amount)+'</b></span>'+
+            '<span class="pl-mini">Received<b class="c-in">'+m(paidAmt)+'</b></span>'+
+            '<span class="pl-mini">Balance due<b class="'+(balDue>0?'c-out':'')+'">'+m(Math.abs(balDue))+(balDue<0?' Cr':'')+'</b></span>'+
+            '<span class="pl-acts"><button type="button" class="pl-btn sm pri" onclick="event.stopPropagation();execSalesBillPay(\''+b.id+'\','+b.bill_amount+')">+ Payment</button>'+
+            '<button type="button" class="pl-btn sm" onclick="event.stopPropagation();execEditSalesBill(\''+b.id+'\')">Edit</button>'+
+            '<button type="button" class="pl-btn sm" onclick="event.stopPropagation();execPrintSalesBill(\''+b.id+'\')">PDF</button>'+
+            '<button type="button" class="pl-x" aria-label="Delete bill" title="Delete bill" onclick="event.stopPropagation();execDelSalesBill(\''+b.id+'\')">&#215;</button></span>'+
           '</div>'+
         '</div>'+
-        '<div id="'+collapseId+'" style="display:none;">'+
-          '<table style="width:100%;border-collapse:collapse;font-size:10px;">'+
-            '<tr style="background:var(--bg);"><th style="padding:5px 10px;text-align:left;">Item</th><th style="padding:5px 10px;text-align:right;">BOQ Qty</th><th style="padding:5px 10px;text-align:right;">Billed Qty</th><th style="padding:5px 10px;text-align:right;">Rate</th><th style="padding:5px 10px;text-align:right;">Amount</th></tr>'+
-            items.map(function(x){
-              return '<tr style="border-bottom:1px solid var(--border);">'+
-                '<td style="padding:5px 10px;">'+(x.item_code?'<span style="font-size:9px;font-family:monospace;background:#EDE7F6;color:#7B1FA2;padding:1px 4px;border-radius:3px;margin-right:4px;">'+x.item_code+'</span>':'')+x.item_name+'</td>'+
-                '<td style="padding:5px 10px;text-align:right;color:var(--text3);">'+(x.boq_qty||0)+' '+(x.unit||'')+'</td>'+
-                '<td style="padding:5px 10px;text-align:right;font-weight:700;">'+x.billed_qty+' '+(x.unit||'')+'</td>'+
-                '<td style="padding:5px 10px;text-align:right;">'+inr(x.rate)+'</td>'+
-                '<td style="padding:5px 10px;text-align:right;font-weight:800;color:#4A148C;">'+inr(x.amount)+'</td>'+
-              '</tr>';
-            }).join('')+
-            // Work sub-total row
-            (adds.length||deds.length?
-              '<tr style="background:#EDE7F6;"><td colspan="4" style="padding:5px 10px;font-weight:800;color:#7B1FA2;">Work Sub-Total</td><td style="padding:5px 10px;text-align:right;font-weight:900;color:#4A148C;">'+inr(workAmt)+'</td></tr>':'') +
-            // Non-GST additions
-            nonGstAdds.map(function(a){
-              return '<tr style="background:var(--bg);border-bottom:1px solid var(--border);">'+
-                '<td style="padding:5px 10px;"><span style="background:#E8F5E9;color:#2E7D32;font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px;margin-right:4px;">ADD</span>'+a.head+(a.type==='pct'?' ('+a.pct+'%)':'')+'</td>'+
-                '<td colspan="3"></td><td style="padding:5px 10px;text-align:right;font-weight:800;color:#2E7D32;">+'+inr(a.amount)+'</td>'+
-              '</tr>';
-            }).join('')+
-            // Deductions
-            deds.map(function(d){
-              return '<tr style="background:var(--bg);border-bottom:1px solid var(--border);">'+
-                '<td style="padding:5px 10px;"><span style="background:#FFF3E0;color:#E65100;font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px;margin-right:4px;">DED</span>'+d.head+'</td>'+
-                '<td colspan="3"></td><td style="padding:5px 10px;text-align:right;font-weight:800;color:#E65100;">-'+inr(d.amount)+'</td>'+
-              '</tr>';
-            }).join('')+
-            // Net before GST
-            (gstAdds.length?
-              '<tr style="background:#E8F5E9;border-bottom:1px solid #C8E6C9;"><td colspan="4" style="padding:5px 10px;font-weight:800;color:#1B5E20;">Net before GST</td><td style="padding:5px 10px;text-align:right;font-weight:900;color:#1B5E20;">'+inr(netBeforeGst)+'</td></tr>':'') +
-            // GST rows
-            gstAdds.map(function(a){
-              return '<tr style="background:var(--bg);border-bottom:1px solid var(--border);">'+
-                '<td style="padding:5px 10px;"><span style="background:#E8F5E9;color:#1B5E20;font-size:9px;font-weight:800;padding:1px 5px;border-radius:3px;margin-right:4px;">GST</span>'+a.head+(a.pct?' ('+a.pct+'%)':'')+'</td>'+
-                '<td colspan="3"></td><td style="padding:5px 10px;text-align:right;font-weight:800;color:#1B5E20;">+'+inr(a.amount)+'</td>'+
-              '</tr>';
-            }).join('')+
-            // Gross total
-            '<tr style="background:#4A148C;"><td colspan="4" style="padding:6px 10px;font-weight:900;color:white;">Gross Total</td><td style="padding:6px 10px;text-align:right;font-weight:900;color:white;">'+inr(b.bill_amount)+'</td></tr>'+
-          '</table>'+
-          // Payments section
-          (function(){
-            var bPays=WA_SALES_PAYMENTS?WA_SALES_PAYMENTS.filter(function(p){return p.sales_bill_id===b.id;}):[];
-            if(!bPays.length) return '';
-            var paidAmt=bPays.reduce(function(s,p){return s+(parseFloat(p.amount)||0)+(parseFloat(p.tds_amount)||0);},0);
-            var balDue=b.bill_amount-paidAmt;
-            return '<div style="padding:8px 14px;border-top:1px solid var(--border);background:var(--bg);">'+
-              '<div style="font-size:10px;font-weight:800;color:#2E7D32;margin-bottom:4px;">&#128176; PAYMENTS</div>'+
-              bPays.map(function(p){return '<div style="display:flex;justify-content:space-between;font-size:10px;padding:3px 0;border-bottom:1px solid var(--border);">'+
-                '<span>'+p.payment_date+(p.payment_mode?' · '+p.payment_mode:'')+(p.reference?' · '+p.reference:'')+(parseFloat(p.tds_amount)>0?' · TDS: '+inr(p.tds_amount):'')+'</span>'+
-                '<div style="display:flex;align-items:center;gap:6px;">'+
-                  '<span style="font-weight:800;color:#2E7D32;">'+inr((parseFloat(p.amount)||0)+(parseFloat(p.tds_amount)||0))+'</span>'+
-                  '<button onclick="execDelSalesPayment(\''+p.id+'\')" style="background:none;border:none;color:#C62828;cursor:pointer;font-size:12px;">&#215;</button>'+
-                '</div>'+
-              '</div>';}).join('')+
-              '<div style="display:flex;justify-content:space-between;padding-top:5px;font-size:11px;font-weight:800;">'+
-                '<span>Balance Due</span>'+
-                '<span style="color:'+(balDue>0?'#C62828':'#2E7D32')+';">'+inr(Math.abs(balDue))+(balDue<0?' Cr':'')+'</span>'+
-              '</div>'+
-            '</div>';
-          })()+
-        '</div>'+
-      '</div>';
+        '<div id="'+id+'" style="display:none;">'+
+          '<table class="sl-tbl" data-sw="1"><thead><tr><th>Item</th><th>BOQ qty</th><th>Billed qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>'+
+            items.map(function(x){ var u=x.unit?' '+esc(x.unit):'';
+              return '<tr><td>'+code(x.item_code)+esc(x.item_name||'')+'</td><td data-l="BOQ qty">'+(x.boq_qty||0)+u+'</td><td data-l="Billed qty">'+x.billed_qty+u+'</td><td data-l="Rate">'+m(x.rate)+'</td><td data-l="Amount"><b>'+m(x.amount)+'</b></td></tr>';
+            }).join('')+'</tbody></table>'+
+          '<div class="pl-sum">'+
+            line('Work amount',m(workAmt))+
+            nonGstAdds.map(function(a){ return line(esc(a.head||'Addition')+(a.type==='pct'?' ('+a.pct+'%)':''),m(a.amount)); }).join('')+
+            deds.map(function(d){ return line('Less: '+esc(d.head||'Deduction'),m(-d.amount)); }).join('')+
+            (gstAdds.length?line('Net before GST',m(workAmt+addAmt-dedAmt),1):'')+
+            gstAdds.map(function(a){ return line(esc(a.head||'GST')+(a.pct&&String(a.head||'').indexOf('%')<0?' ('+a.pct+'%)':''),m(a.amount)); }).join('')+
+            line('Bill amount',m(b.bill_amount),1)+
+          '</div>'+
+          (bPays.length?'<h4 class="pl-h4">Payments received</h4>'+bPays.map(function(p){
+            return '<div class="pl-li"><span class="pl-d">'+fmtD(p.payment_date)+'</span><div class="pl-p">'+[p.payment_mode,p.reference].filter(Boolean).map(esc).join(' &middot; ')+(parseFloat(p.tds_amount)>0?'<div class="pl-m">Includes TDS '+m(p.tds_amount)+'</div>':'')+'</div>'+
+              '<b class="c-in">'+m((parseFloat(p.amount)||0)+(parseFloat(p.tds_amount)||0))+'</b><button type="button" class="pl-x" aria-label="Delete payment" title="Delete payment" onclick="execDelSalesPayment(\''+p.id+'\')">&#215;</button></div>';
+          }).join(''):'')+
+        '</div></section>';
     }).join('');
-    el.innerHTML=tabBar+'<div style="padding:10px;">'+caRenderBlock(projId)+gstStrip+billsHtml+'</div>';
+    page(gstStrip+billsHtml);
     return;
   }
 
@@ -7001,11 +6878,7 @@ function execRenderSales(){
     for(var i=0;i<Math.max(ca.length,cb.length);i++){var diff=(ca[i]||0)-(cb[i]||0);if(diff!==0)return diff;}
     return 0;
   });
-
-  if(!items.length){
-    el.innerHTML=tabBar+'<div style="padding:10px;">'+caRenderBlock(projId)+'</div>'+'<div style="text-align:center;padding:40px;color:var(--text3);">No BOQ items found. Add BOQ items first.</div>';
-    return;
-  }
+  if(!items.length){ page(empty('No BOQ items yet. Add them in Pre-construction, BOQ first.')); return; }
 
   // Already billed qty per item (from existing sales bills)
   var prevBilledByItem={};
@@ -7022,160 +6895,53 @@ function execRenderSales(){
     var unbilledQty=Math.max(0,doneQty-prevBilled);
     var amt=Math.round(unbilledQty*rate);
     var pct=boqQty>0?Math.min(100,Math.round(doneQty/boqQty*100)):0;
-    var pctCol=pct>=100?'#2E7D32':pct>=50?'#1565C0':'#E65100';
-    return '<tr style="border-bottom:1px solid var(--border);" id="sr-'+item.id+'">'+
-      '<td style="padding:8px 10px;vertical-align:middle;">'+
-        '<div style="display:flex;align-items:center;gap:6px;">'+
-          '<input type="checkbox" class="sl-item-chk" data-item-id="'+item.id+'" data-rate="'+rate+'" '+
-            'style="width:15px;height:15px;accent-color:#7B1FA2;flex-shrink:0;" '+(unbilledQty>0?'checked':'')+' onchange="slUpdateTotal()">'+
-          '<div>'+
-            '<span style="font-size:9px;font-family:monospace;background:#EDE7F6;color:#7B1FA2;padding:1px 5px;border-radius:3px;margin-right:4px;">'+item.item_code+'</span>'+
-            '<span style="font-size:11px;font-weight:700;">'+(item.short_name||item.description)+'</span>'+
-          '</div>'+
-        '</div>'+
-      '</td>'+
-      '<td style="padding:8px 10px;text-align:right;font-size:10px;color:var(--text3);">'+boqQty+' '+(item.unit||'')+'</td>'+
-      '<td style="padding:8px 10px;text-align:right;font-size:11px;font-weight:700;color:'+pctCol+';">'+
-        doneQty.toFixed(2).replace(/\.?0+$/,'')+' '+(item.unit||'')+
-        '<div style="font-size:9px;color:'+pctCol+';">('+pct+'%)</div>'+
-      '</td>'+
-      '<td style="padding:8px 10px;text-align:right;font-size:10px;color:var(--text3);">'+prevBilled.toFixed(2).replace(/\.?0+$/,'')+'</td>'+
-      '<td style="padding:8px 10px;text-align:right;font-size:11px;color:#4A148C;font-weight:700;">'+inr(rate)+'</td>'+
-      '<td style="padding:8px 10px;text-align:right;">'+
-        '<input type="number" class="finp sl-qty-inp" data-item-id="'+item.id+'" data-rate="'+rate+'" '+
-          'value="'+unbilledQty.toFixed(2).replace(/\.?0+$/,'')+'" min="0" step="0.01" '+
-          'style="width:80px;text-align:right;padding:3px 6px;font-size:11px;" oninput="slUpdateTotal()">'+
-        '<div style="font-size:9px;color:var(--text3);margin-top:2px;">'+(item.unit||'')+'</div>'+
-      '</td>'+
-      '<td style="padding:8px 10px;text-align:right;font-size:11px;font-weight:800;color:#4A148C;" id="sl-amt-'+item.id+'">'+inr(amt)+'</td>'+
-    '</tr>';
+    var u=item.unit?' '+esc(item.unit):'';
+    return '<tr id="sr-'+item.id+'">'+
+      '<td><label class="sl-it"><input type="checkbox" class="sl-item-chk" data-item-id="'+item.id+'" data-rate="'+rate+'" '+(unbilledQty>0?'checked':'')+' onchange="slUpdateTotal()"><span>'+code(item.item_code)+esc(item.short_name||item.description||'')+'</span></label></td>'+
+      '<td data-l="BOQ qty">'+boqQty+u+'</td>'+
+      '<td data-l="Done">'+qf(doneQty)+u+' <small class="'+(pct>=100?'c-in':'')+'">'+pct+'%</small></td>'+
+      '<td data-l="Billed before">'+qf(prevBilled)+'</td>'+
+      '<td data-l="Rate">'+m(rate)+'</td>'+
+      '<td data-l="Bill qty"><input type="number" class="pl-inp sl-qty-inp" aria-label="Bill quantity" data-item-id="'+item.id+'" data-rate="'+rate+'" value="'+qf(unbilledQty)+'" min="0" step="0.01" oninput="slUpdateTotal()"></td>'+
+      '<td data-l="Amount"><b id="sl-amt-'+item.id+'">'+m(amt)+'</b></td></tr>';
   }).join('');
 
-  // Next bill number
-  var prevSalesBills=WA_SALES_BILLS.filter(function(b){return b.project_id===projId;});
-  var nextBillNo=prevSalesBills.length+1;
-
   // Client advances still carrying an unadjusted Work Amt or GST balance —
-  // shown as an "Advance Adjustment" panel below, same idea as the
+  // shown as an "Advance adjustment" block below, same idea as the
   // purchase side's, but with a single capped "Adjust Amount" per advance
   // instead of per-head inputs (see caSplitAdjustmentCapped).
   var pendingClientAdvs=(WA_CLIENT_ADVANCES||[]).filter(function(a){return a.project_id===projId;})
     .filter(function(a){var hb=caRemainingByHead(a);return (hb.work+hb.gst)>0;});
+  var advHtml=pendingClientAdvs.map(function(adv,ai){
+    var hb=caRemainingByHead(adv), remaining=hb.work+hb.gst;
+    // The advance's own original breakdown (not what's left after
+    // adjustment) decides whether GST/TDS were ever bifurcated out
+    // of the base amount at the time the advance was recorded —
+    // only that decides whether there's a GST bucket to offer here
+    // at all (Work Amt can still be adjusted on its own either way).
+    var bd=caParseBreakdown(adv), gstMissing=bd.gst<=0, tdsMissing=bd.tds<=0;
+    var missing=(gstMissing&&tdsMissing)?'GST and TDS':(gstMissing?'GST':'TDS');
+    return '<div class="pl-li sl-adv"><input type="checkbox" id="ca-adj-'+ai+'" class="ca-adj-chk" aria-label="Adjust this advance" data-adv-id="'+adv.id+'" data-max="'+remaining+'" checked onchange="caAdjToggle('+ai+')">'+
+      '<div class="pl-p"><b>'+esc(adv.adv_ref||'Advance')+'</b><span class="pl-k">'+fmtD(adv.date)+(adv.purpose?' &middot; '+esc(adv.purpose):'')+'</span>'+
+        ((hb.work>0&&(gstMissing||tdsMissing))?'<div class="pl-m">Only the work amount ('+m(hb.work)+') can be adjusted. To adjust '+missing+' too, enter it separately in the advance.</div>':'')+'</div>'+
+      '<span class="sl-advamt"><input id="ca-adj-amt-'+ai+'" type="number" class="pl-inp ca-adj-amt-inp" aria-label="Amount to adjust" data-adv-idx="'+ai+'" data-hmax="'+remaining+'" value="'+remaining+'" min="0" max="'+remaining+'" onchange="caAdjAmtChange(this)"><small>of '+m(remaining)+'</small></span></div>';
+  }).join('');
+  var total=function(l,id,big){ return '<div class="pl-row pl-strong'+(big?' sl-big':'')+'"><span class="pl-l">'+l+'</span><span class="pl-v" id="'+id+'">'+m(0)+'</span></div>'; };
+  var adj=function(l,id,btns){ return '<div class="sl-adj"><div class="sl-adjh"><span>'+l+'</span>'+btns.map(function(b){ return '<button type="button" class="pl-btn sm" onclick="'+b[1]+'">'+b[0]+'</button>'; }).join('')+'</div><div id="'+id+'"></div></div>'; };
 
-  el.innerHTML=tabBar+
-    '<div style="padding:10px;">'+
-      caRenderBlock(projId)+
-      '<div style="background:var(--card-bg);border-radius:12px;border:1px solid var(--border);overflow:hidden;margin-bottom:10px;">'+
-        '<div style="padding:10px 14px;background:var(--bg);display:flex;align-items:center;gap:10px;">'+
-          '<div style="flex:1;">'+
-            '<div style="font-size:13px;font-weight:900;color:#4A148C;">Generate Sales Bill</div>'+
-            '<div style="font-size:10px;color:#7B1FA2;">Items shown are from DPR progress. Qty = cumulative done \u2212 already billed.</div>'+
-          '</div>'+
-          '<div style="display:flex;gap:8px;align-items:center;">'+
-            '<div>'+
-              '<label style="font-size:9px;color:var(--text3);font-weight:700;display:block;">Bill Date</label>'+
-              '<input type="date" id="sl-date" class="finp" value="'+localISO()+'" style="font-size:11px;padding:4px 8px;">'+
-            '</div>'+
-            '<div>'+
-              '<label style="font-size:9px;color:var(--text3);font-weight:700;display:block;">Bill Ref</label>'+
-              '<input type="text" id="sl-ref" class="finp" placeholder="Auto" style="font-size:11px;padding:4px 8px;width:120px;">'+
-            '</div>'+
-          '</div>'+
-        '</div>'+
-        '<div style="overflow-x:auto;">'+
-          '<table style="width:100%;border-collapse:collapse;min-width:560px;">'+
-            '<thead><tr style="background:var(--bg);border-bottom:2px solid var(--border);">'+
-              '<th style="padding:7px 10px;font-size:9px;text-align:left;color:var(--text3);">BOQ ITEM</th>'+
-              '<th style="padding:7px 10px;font-size:9px;text-align:right;color:var(--text3);">BOQ QTY</th>'+
-              '<th style="padding:7px 10px;font-size:9px;text-align:right;color:var(--text3);">DONE (DPR)</th>'+
-              '<th style="padding:7px 10px;font-size:9px;text-align:right;color:var(--text3);">PREV BILLED</th>'+
-              '<th style="padding:7px 10px;font-size:9px;text-align:right;color:var(--text3);">RATE</th>'+
-              '<th style="padding:7px 10px;font-size:9px;text-align:right;color:var(--text3);">BILL QTY</th>'+
-              '<th style="padding:7px 10px;font-size:9px;text-align:right;color:#4A148C;">AMOUNT</th>'+
-            '</tr></thead>'+
-            '<tbody>'+itemRows+'</tbody>'+
-          '</table>'+
-        '</div>'+
-        // Work sub-total bar
-        '<div style="padding:8px 14px;background:var(--bg);border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">'+
-          '<span style="font-size:11px;font-weight:800;color:#4A148C;">Work Sub-Total</span>'+
-          '<span style="font-size:13px;font-weight:900;color:#4A148C;" id="sl-work-subtotal">'+inr(0)+'</span>'+
-        '</div>'+
-
-        // Advance Adjustment — client advances with a pending Work Amt/GST
-        // balance can be adjusted against this bill (see caBuildAdjDeductions).
-        (pendingClientAdvs.length?
-          '<div style="background:var(--bg);border-top:1px solid var(--border);padding:10px 14px;">'+
-            '<div style="font-size:11px;font-weight:800;color:#4A148C;margin-bottom:8px;">&#9315; Advance Adjustment</div>'+
-            '<div style="font-size:10px;color:var(--text3);margin-bottom:8px;">Select advances received from the client to adjust against this bill — capped to what each advance still has available.</div>'+
-            pendingClientAdvs.map(function(adv,ai){
-              var hb=caRemainingByHead(adv);
-              var remaining=hb.work+hb.gst;
-              // The advance's own original breakdown (not what's left after
-              // adjustment) decides whether GST/TDS were ever bifurcated out
-              // of the base amount at the time the advance was recorded —
-              // only that decides whether there's a GST bucket to offer here
-              // at all (Work Amt can still be adjusted on its own either way).
-              var bd=caParseBreakdown(adv);
-              var gstMissing=bd.gst<=0, tdsMissing=bd.tds<=0;
-              var missingLabel=(gstMissing&&tdsMissing)?'GST and TDS':(gstMissing?'GST':'TDS');
-              var hintHtml=(hb.work>0&&(gstMissing||tdsMissing))?
-                '<div style="font-size:9.5px;color:#8E24AA;font-style:italic;padding:2px 0 5px 23px;">Only Work Amt ('+inr(hb.work)+') is available to adjust from this advance — if you want to adjust '+missingLabel+' from advance, the same shall be bifurcated in the advance payment record.</div>':'';
-              return '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid #E1BEE7;">'+
-                '<input type="checkbox" id="ca-adj-'+ai+'" class="ca-adj-chk" data-adv-id="'+adv.id+'" data-max="'+remaining+'" checked style="width:15px;height:15px;accent-color:#4A148C;flex-shrink:0;" onchange="caAdjToggle('+ai+')">'+
-                '<div style="flex:1;font-size:11px;">'+
-                  (adv.adv_ref?'<b style="font-family:monospace;color:#4A148C;">'+adv.adv_ref+'</b> · ':'')+
-                  fmtD(adv.date)+(adv.purpose?' — '+adv.purpose:'')+
-                '</div>'+
-                '<input id="ca-adj-amt-'+ai+'" type="number" class="ca-adj-amt-inp" data-adv-idx="'+ai+'" data-hmax="'+remaining+'" value="'+remaining+'" min="0" max="'+remaining+'" '+
-                  'style="width:110px;padding:3px 8px;border:1px solid #E1BEE7;border-radius:5px;font-size:12px;font-weight:800;color:#4A148C;text-align:right;" onchange="caAdjAmtChange(this)">'+
-                '<span style="font-size:10px;color:var(--text3);">of '+inr(remaining)+'</span>'+
-              '</div>'+
-              hintHtml;
-            }).join('')+
-          '</div>':'')+
-
-        // Additions
-        '<div style="padding:10px 14px;border-top:1px solid var(--border);">'+
-          '<div style="font-size:10px;font-weight:800;color:#2E7D32;margin-bottom:6px;">+ ADDITIONS</div>'+
-          '<div id="bl-add-list"></div>'+
-          '<div style="display:flex;gap:6px;flex-wrap:wrap;">'+
-            '<button onclick="blAddAddition()" style="font-size:10px;padding:4px 10px;background:#E8F5E9;color:#2E7D32;border:1px solid #C8E6C9;border-radius:5px;cursor:pointer;font-weight:700;">+ Custom</button>'+
-            '<button onclick="blAddPreset(\'Transportation\',\'flat\',0)" style="font-size:10px;padding:4px 10px;background:#E8F5E9;color:#2E7D32;border:1px solid #A5D6A7;border-radius:5px;cursor:pointer;font-weight:700;">+ Transport</button>'+
-            '<button onclick="blAddPreset(\'Loading / Unloading\',\'flat\',0)" style="font-size:10px;padding:4px 10px;background:#E8F5E9;color:#2E7D32;border:1px solid #A5D6A7;border-radius:5px;cursor:pointer;font-weight:700;">+ Loading</button>'+
-          '</div>'+
-        '</div>'+
-
-        // Deductions
-        '<div style="padding:10px 14px;border-top:1px solid var(--border);">'+
-          '<div style="font-size:10px;font-weight:800;color:#E65100;margin-bottom:6px;">− DEDUCTIONS</div>'+
-          '<div id="bl-ded-list"></div>'+
-          '<button onclick="blAddDeduction()" style="font-size:10px;padding:4px 10px;background:#FFF3E0;color:#E65100;border:1px solid #FFCC80;border-radius:5px;cursor:pointer;font-weight:700;">+ Add Deduction</button>'+
-        '</div>'+
-
-        // Net before GST
-        '<div style="padding:6px 14px;background:var(--bg);border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">'+
-          '<span style="font-size:10px;font-weight:800;color:#7B1FA2;">Net before GST</span>'+
-          '<span style="font-size:12px;font-weight:900;color:#7B1FA2;" id="bl-net-before-gst-amt">'+inr(0)+'</span>'+
-        '</div>'+
-
-        // GST
-        '<div style="padding:10px 14px;border-top:1px solid var(--border);">'+
-          '<div style="font-size:10px;font-weight:800;color:#1B5E20;margin-bottom:6px;">+ GST</div>'+
-          '<div id="bl-gst-list"></div>'+
-          '<div style="display:flex;gap:6px;">'+
-            '<button onclick="blAddGst(18)" style="font-size:10px;padding:4px 10px;background:#E8F5E9;color:#1B5E20;border:1px solid #C8E6C9;border-radius:5px;cursor:pointer;font-weight:700;">+ GST 18%</button>'+
-            '<button onclick="blAddGst(12)" style="font-size:10px;padding:4px 10px;background:#E8F5E9;color:#1B5E20;border:1px solid #C8E6C9;border-radius:5px;cursor:pointer;font-weight:700;">+ GST 12%</button>'+
-            '<button onclick="blAddGst(5)" style="font-size:10px;padding:4px 10px;background:#E8F5E9;color:#1B5E20;border:1px solid #C8E6C9;border-radius:5px;cursor:pointer;font-weight:700;">+ GST 5%</button>'+
-          '</div>'+
-        '</div>'+
-
-        '<div style="padding:10px 14px;border-top:2px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--bg);">'+
-          '<div style="font-size:13px;font-weight:900;color:#4A148C;">Gross Total: <span id="sl-total">'+inr(0)+'</span></div>'+
-          '<button onclick="execSaveSalesBill()" style="background:#4A148C;color:white;border:none;border-radius:8px;padding:8px 20px;font-size:12px;font-weight:800;cursor:pointer;">&#128203; Generate Sales Bill</button>'+
-        '</div>'+
-      '</div>'+
-    '</div>';
+  page('<section class="pl-panel">'+
+    plHead('Generate sales bill','quantity = work done \u2212 already billed',
+      '<label>Bill date <input type="date" id="sl-date" class="pl-inp" value="'+localISO()+'"></label><label>Bill ref <input type="text" id="sl-ref" class="pl-inp" placeholder="Auto"></label>')+
+    '<table class="sl-tbl" data-sw="1"><thead><tr><th>BOQ item</th><th>BOQ qty</th><th>Done</th><th>Billed before</th><th>Rate</th><th>Bill qty</th><th>Amount</th></tr></thead><tbody>'+itemRows+'</tbody></table>'+
+    total('Work amount','sl-work-subtotal')+
+    (advHtml?'<h4 class="pl-h4">Advance adjustment<small>choose the client advances to adjust in this bill</small></h4>'+advHtml:'')+
+    adj('Additions','bl-add-list',[['+ Custom','blAddAddition()'],['+ Transport',"blAddPreset('Transportation','flat',0)"],['+ Loading',"blAddPreset('Loading / Unloading','flat',0)"]])+
+    adj('Deductions','bl-ded-list',[['+ Deduction','blAddDeduction()']])+
+    total('Net before GST','bl-net-before-gst-amt')+
+    adj('GST','bl-gst-list',[['+ 18%','blAddGst(18)'],['+ 12%','blAddGst(12)'],['+ 5%','blAddGst(5)']])+
+    total('Gross total','sl-total',1)+
+    '<div class="sl-foot"><button type="button" class="pl-btn pri" onclick="execSaveSalesBill()">Generate sales bill</button></div>'+
+  '</section>');
 
   // Calculate initial total
   slUpdateTotal();
@@ -7316,7 +7082,7 @@ function salesRegDownloadPDF(){
 }
 
 function slUpdateTotal(){
-  var inr=function(n){return '\u20b9'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:0});};
+  var inr=plMoney;
   var workTotal=0;
   document.querySelectorAll('.sl-qty-inp').forEach(function(inp){
     var itemId=inp.getAttribute('data-item-id');
@@ -12412,47 +12178,24 @@ function caAdjAmtChange(inp){
 // Advances Paid" block in execRenderBills, but as a card (execRenderSales
 // is card-based throughout, not table-row-based).
 function caRenderBlock(projId){
-  var inr=function(n){return '₹'+Number(n||0).toLocaleString('en-IN');};
-  var fmtD=function(d){if(!d)return '—';var p=String(d).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d;};
+  var m=plMoney, fmtD=function(d){if(!d)return '—';var p=String(d).split('-');return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:d;};
   var advs=(WA_CLIENT_ADVANCES||[]).filter(function(a){return a.project_id===projId;});
-  if(!advs.length){
-    return '<div style="background:var(--card-bg);border-radius:12px;border:1px solid var(--border);margin-bottom:10px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;">'+
-      '<div style="font-size:11px;color:var(--text3);">No advances received from the client yet on this project.</div>'+
-      '<button onclick="execOpenClientAdvance(\''+projId+'\')" style="background:#4A148C;color:white;border:none;border-radius:6px;padding:5px 12px;font-size:10px;font-weight:800;cursor:pointer;">+ Advance Received</button>'+
-    '</div>';
-  }
+  var addBtn='<button type="button" class="pl-btn sm pri" onclick="execOpenClientAdvance(\''+projId+'\')">+ Advance received</button>';
+  if(!advs.length) return '<section class="pl-panel p-in">'+plHead('Advances received','none yet on this project',addBtn)+'</section>';
   var totalRecv=advs.reduce(function(s,a){return s+(parseFloat(a.amount)||0);},0);
   var totalAdj=advs.reduce(function(s,a){return s+(parseFloat(a.adjusted_amount)||0);},0);
-  var rows=advs.map(function(adv){
-    var adjAmt=parseFloat(adv.adjusted_amount)||0;
-    var pending=Math.max(0,(parseFloat(adv.amount)||0)-adjAmt);
-    return '<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border);font-size:10px;">'+
-      '<div style="flex:1;">'+
-        (adv.adv_ref?'<b style="font-family:monospace;color:#4A148C;">'+adv.adv_ref+'</b> · ':'')+
-        fmtD(adv.date)+(adv.purpose?' — '+adv.purpose:'')+
-        (adv.payment_mode?' · '+adv.payment_mode:'')+(adv.reference?' · Ref: '+adv.reference:'')+
-        ' <span style="font-size:9px;color:'+(pending>0?'#E65100':'#2E7D32')+';font-weight:700;">'+
-          (pending>0?'Pending: '+inr(pending):'Fully Adjusted')+
-        '</span>'+
-      '</div>'+
-      '<b style="color:#4A148C;">'+inr(adv.amount)+'</b>'+
-      '<button onclick="execClientAdvanceReceipt(\''+adv.id+'\')" style="font-size:9px;background:#F8F0FD;color:#4A148C;border:1px solid #E1BEE7;border-radius:3px;padding:1px 5px;cursor:pointer;">PDF</button>'+
-      '<button onclick="execEditClientAdvance(\''+adv.id+'\')" style="font-size:9px;background:#FFF8E1;color:#1565C0;border:1px solid #BBDEFB;border-radius:3px;padding:1px 5px;cursor:pointer;">&#9998;</button>'+
-      '<button onclick="execDelClientAdvance(\''+adv.id+'\')" style="background:none;border:none;color:#C62828;cursor:pointer;font-size:12px;">&#215;</button>'+
-    '</div>';
-  }).join('');
-  return '<div style="background:var(--card-bg);border-radius:12px;border:1px solid var(--border);margin-bottom:10px;overflow:hidden;">'+
-    '<div style="padding:8px 14px;background:var(--bg);display:flex;align-items:center;justify-content:space-between;">'+
-      '<div style="font-size:11px;font-weight:800;color:#4A148C;">&#128176; Advances Received ('+advs.length+' entries) '+
-        '<span style="font-size:9px;font-weight:400;color:var(--text3);">Adj: '+inr(totalAdj)+' | Pending: '+inr(totalRecv-totalAdj)+'</span>'+
-      '</div>'+
-      '<div style="display:flex;align-items:center;gap:8px;">'+
-        '<b style="font-size:12px;color:#4A148C;">'+inr(totalRecv)+'</b>'+
-        '<button onclick="execOpenClientAdvance(\''+projId+'\')" style="background:#4A148C;color:white;border:none;border-radius:6px;padding:4px 10px;font-size:10px;font-weight:800;cursor:pointer;">+ Add</button>'+
-      '</div>'+
-    '</div>'+
-    '<div style="padding:6px 14px;">'+rows+'</div>'+
-  '</div>';
+  return '<section class="pl-panel p-in">'+plHead('Advances received',advs.length+(advs.length===1?' entry':' entries'),addBtn)+
+    plFigs([['Total received',m(totalRecv),'c-in'],['Adjusted in bills',m(totalAdj)],['Not yet adjusted',m(totalRecv-totalAdj)]])+
+    advs.map(function(adv){
+      var adjAmt=parseFloat(adv.adjusted_amount)||0, pending=Math.max(0,(parseFloat(adv.amount)||0)-adjAmt);
+      return '<div class="pl-li"><span class="pl-d">'+fmtD(adv.date)+'</span>'+
+        '<div class="pl-p"><b>'+esc(adv.adv_ref||'Advance')+'</b>'+(adv.purpose?'<span class="pl-k">'+esc(adv.purpose)+'</span>':'')+
+          '<div class="pl-m">'+[adv.payment_mode,adv.reference?'Ref '+adv.reference:''].filter(Boolean).map(function(t){return esc(t)+' &middot; ';}).join('')+(pending>0?'Not yet adjusted '+m(pending):'Fully adjusted')+'</div></div>'+
+        '<b class="c-in">'+m(adv.amount)+'</b>'+
+        '<span class="pl-acts"><button type="button" class="pl-btn sm" onclick="execClientAdvanceReceipt(\''+adv.id+'\')">PDF</button>'+
+        '<button type="button" class="pl-btn sm" onclick="execEditClientAdvance(\''+adv.id+'\')">Edit</button>'+
+        '<button type="button" class="pl-x" aria-label="Delete advance" title="Delete advance" onclick="execDelClientAdvance(\''+adv.id+'\')">&#215;</button></span></div>';
+    }).join('')+'</section>';
 }
 
 async function execOpenAdvanceBatch(batchKey){
@@ -18131,9 +17874,24 @@ function projLedgerRender(){
     '.pl-p{min-width:0;overflow-wrap:anywhere;}.pl-k{color:var(--text2);margin-left:8px;font-size:12px;}.pl-m{color:var(--text2);font-size:11.5px;margin-top:2px;}.pl-pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.pl-bk{margin-top:3px;max-width:330px;}.pl-bk summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--c-bal);width:max-content;}.pl-bk[open]{padding-bottom:4px;}.pl-bt{border-top:1px solid var(--border);padding-top:4px;}',
     '.pl-empty{padding:28px 16px;text-align:center;color:var(--text2);}.pl-foot{font-size:11.5px;color:var(--text2);margin-top:10px!important;max-width:90ch;}',
+    // Tabs, lists, figures and the sales bill form (Sales, Other Expenses)
+    '.pl-tabs{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--border);margin-bottom:12px;overflow-x:auto;scrollbar-width:none;}.pl-tabs>button{flex:none;border:0;background:none;padding:10px 14px;font:700 13px Nunito,sans-serif;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;}.pl-tabs>.on{color:var(--c-bal);border-bottom-color:var(--c-bal);}.pl-tabs .pl-exp{padding:0 2px 6px 12px;}',
+    '.pl>.pl-panel,#otherexp-body>.pl-panel{margin-bottom:12px;padding-bottom:0;}.pl-btn.sm{height:28px;padding:0 10px;font-size:11.5px;}.pl .pl-btn.pri{background:#1565C0;border-color:#1565C0;color:#fff;}.pl-x{width:28px;height:28px;border:0;background:none;color:var(--c-out);font-size:17px;line-height:1;cursor:pointer;border-radius:6px;flex:none;}.pl-x:hover{background:var(--t-out);}',
+    '.pl-hd{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 16px;border-bottom:1px solid var(--border);border-radius:9px 9px 0 0;}.pl .pl-panel .pl-hd h3{background:none;border:0;padding:0;flex:1 1 auto;}.pl-hd:last-child{border-bottom:0;border-radius:9px;}.pl-panel.p-in>.pl-hd{background:var(--t-in);}.pl-panel.p-out>.pl-hd{background:var(--t-out);}.pl-panel.p-bal>.pl-hd{background:var(--t-bal);}',
+    '.pl-ha,.pl-acts{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;}.pl-acts{gap:5px;}.pl-ha label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);}#sl-ref{width:130px;}.pl-click{cursor:pointer;}.pl-mini{font-size:11px;color:var(--text2);text-align:right;}.pl-mini b{display:block;font-size:13.5px;color:var(--text);white-space:nowrap;}.pl .pl-mini b.c-in{color:var(--c-in);}.pl .pl-mini b.c-out{color:var(--c-out);}',
+    '.pl-chev{width:20px;height:20px;border:0;background:none;padding:0;cursor:pointer;flex:none;}.pl-chev::before{content:"";display:block;width:6px;height:6px;margin:auto;border:solid var(--text2);border-width:0 2px 2px 0;transform:rotate(-45deg);}.pl-chev[aria-expanded=true]::before{transform:rotate(45deg);}',
+    '.pl-figs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-bottom:1px solid var(--border);}.pl-figs>div{padding:10px 16px;border-left:1px solid var(--border);}.pl-figs>div:first-child{border-left:0;}.pl-figs span{display:block;font-size:11.5px;color:var(--text2);}.pl-figs b{font-size:15px;font-weight:800;overflow-wrap:anywhere;}.pl .pl-pnote{font-size:11.5px;color:var(--text2);padding:9px 16px;}',
+    '.pl-li{display:flex;align-items:center;gap:4px 14px;padding:9px 16px;border-bottom:1px solid var(--border);font-size:12.5px;}.pl-li:last-child{border-bottom:0;}.pl-li>.pl-d{flex:0 0 74px;}.pl-li>.pl-p{flex:1 1 0;}.pl-li>b,.pl-amt{white-space:nowrap;text-align:right;}.pl-amt small{display:block;font-size:11px;color:var(--text2);}',
+    '.pl-h4{font-size:12.5px;font-weight:800;margin:0;padding:10px 16px 4px;border-top:1px solid var(--border);}.pl-h4 small{font-size:11.5px;font-weight:600;color:var(--text2);margin-left:6px;}.pl-code{display:inline-block;font-size:11px;font-weight:700;color:var(--text2);background:var(--bg);border-radius:4px;padding:1px 6px;margin-right:7px;}',
+    '.sl-tbl{width:100%;border-collapse:collapse;font-size:12.5px;}.sl-tbl th{font-size:11.5px;font-weight:700;color:var(--text2);background:var(--bg);text-align:right;padding:7px 10px;}.sl-tbl td{text-align:right;padding:7px 10px;border-top:1px solid var(--border);white-space:nowrap;color:var(--text2);}.sl-tbl th:first-child,.sl-tbl td:first-child{text-align:left;padding-left:16px;white-space:normal;color:var(--text);font-weight:600;}.sl-tbl th:last-child,.sl-tbl td:last-child{padding-right:16px;}.sl-tbl td b{color:var(--text);}.sl-tbl small{font-size:11px;}',
+    '.sl-it{display:flex;gap:10px;align-items:flex-start;cursor:pointer;}.pl input[type=checkbox]{width:16px;height:16px;accent-color:#1565C0;flex:none;margin:1px 0 0;}.sl-qty-inp,.ca-adj-amt-inp{width:92px;text-align:right;}.ca-adj-amt-inp{width:130px;}.sl-advamt{text-align:right;}.sl-advamt small{display:block;font-size:11px;color:var(--text2);margin-top:2px;}',
+    '.sl-tbl+.pl-row,.sl-adj+.pl-row{border-top:1px solid var(--border);padding-top:9px;padding-bottom:9px;}.sl-adj{padding:9px 16px;border-top:1px solid var(--border);}.sl-adjh{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}.sl-adjh span{font-size:12.5px;color:var(--text2);margin-right:auto;}.sl-adj>div:last-child:not(:empty){margin-top:8px;}.pl .sl-big{background:var(--bg);}.pl .sl-big .pl-v{font-size:17px;color:var(--c-bal);}.sl-foot{padding:10px 16px;text-align:right;}.pl-sum{max-width:420px;margin-left:auto;padding:6px 0;}',
+    '.pl .finp{height:34px;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:var(--card-bg);font-size:12.5px!important;}',
     '@media(max-width:1000px){.pl-panels{grid-template-columns:repeat(2,minmax(0,1fr));}.pl-kpi>.pl-v{font-size:17px;}.pl-tr{grid-template-columns:78px minmax(130px,1fr) 88px repeat(3,minmax(88px,112px));}.pl-g,.pl-th>:nth-child(4){display:none;}}',
     '@media(max-width:700px){.pl-panels{grid-template-columns:minmax(0,1fr);}.pl-kpis{flex-wrap:wrap;}.pl-kpi{flex:1 0 50%;box-sizing:border-box;padding:11px 12px;}.pl-kpi:nth-child(odd){border-left:0!important;}.pl-kpi:nth-child(n+3){border-top:1px solid var(--border)!important;}.pl-kpi>.pl-v{font-size:16px;}',
       '.pl-inp{font-size:16px!important;height:38px;}.pl-q{flex-basis:100%;}.pl-bar label{flex:1 1 40%;min-width:0;}.pl-bar label .pl-inp{flex:1;min-width:0;width:100%;padding:0 6px;font-size:14px!important;}.pl-facts{gap:24px;}.pl-head h2{font-size:15px;}',
+      '.pl .finp{font-size:16px!important;height:38px;}.pl-figs>div{padding:9px 12px;}.pl-figs b{font-size:13px;}.pl-hd,.pl-li{padding-left:14px;padding-right:14px;}.pl-li{flex-wrap:wrap;}.pl-li>.pl-d{flex-basis:100%;font-size:11.5px;}.pl-acts{margin-left:auto;}.pl-li>.pl-acts{flex-basis:100%;justify-content:flex-end;}.pl .bl-add-row,.pl .bl-ded-row,.pl .bl-gst-row{grid-template-columns:1fr 1fr 30px!important;}.pl .bl-add-head,.pl .bl-ded-head,.pl .bl-gst-head{grid-column:1/-1;}.pl-ha:not(:empty){flex:1 1 auto;justify-content:flex-end;}.pl-hd.pl-click h3{flex:1 1 60%;}.pl-hd.pl-click .pl-ha{flex-basis:100%;justify-content:space-between;}',
+      '.sl-tbl thead{display:none;}.sl-tbl,.sl-tbl tbody{display:block;}.sl-tbl tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px;padding:10px 14px;border-top:1px solid var(--border);}.sl-tbl td,.sl-tbl td:first-child,.sl-tbl td:last-child{display:block;border:0;padding:0;text-align:left;white-space:normal;}.sl-tbl td:first-child{grid-column:1/-1;}.sl-tbl td[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:600;color:var(--text2);}.sl-tbl .sl-qty-inp{width:100%;}.sl-adv{align-items:flex-start;}.sl-advamt{flex-basis:100%;}',
       '.pl-th{display:none;}.pl-tr{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;gap:2px 12px;padding:10px 14px;}.pl-p{grid-column:1;grid-row:1/span 2;}.pl-in,.pl-out{grid-column:2;grid-row:1;}.pl-b{grid-column:2;grid-row:2;font-size:11.5px;color:var(--text2);}.pl-b::before{content:"Bal ";}.pl-e{display:none;}.pl-d{grid-column:1;grid-row:3;font-size:11.5px;}.pl-mode{grid-column:2;grid-row:3;font-size:11.5px;text-align:right;}.pl-out:not(.pl-e)::before{content:"\\2212 ";}.pl-in:not(.pl-e)::before{content:"+ ";}.pl-tf .pl-out{grid-row:2;}.pl-tf .pl-b{grid-row:3;}.pl-k{display:block;margin-left:0;}}'
   ].join('\n');
   document.head.appendChild(st);
