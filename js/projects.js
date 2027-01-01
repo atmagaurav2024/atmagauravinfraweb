@@ -17955,18 +17955,17 @@ function projLedgerRender(){
       '<td style="'+td+'text-align:right;'+nw+'font-weight:800;'+(r.bal<0?'color:#C62828;':'')+'">'+f(r.bal)+'</td></tr>';
   }).join('')||'<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--text3);">No payments in this period</td></tr>';
   var card=function(l,v,c){ return '<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;"><div style="font-size:10px;font-weight:700;color:var(--text3);">'+l+'</div><div style="font-size:14px;font-weight:900;color:'+c+';">'+f(v)+'</div></div>'; };
-  // Cards with a breakup: closed by default, tapping one opens or closes it
+  // Cards with a breakup: shown on mouse-over on a PC, by tapping on a touch screen (see .pl-fold styles)
   var foldCard=function(key){
     var C={
       gross:{label:'Gross paid (bills counted once)',total:d.gout,parts:[['MADE UP OF',plGrossSplit(d)],['WHERE IT WENT',plGrossWent(d)]]},
       net:{label:'Net paid',total:d.tout,parts:[['PAID THROUGH',plPaidSplit(d)]]}
     }[key], open=!!(S.openCards||{})[key];
     var ln=function(l){ return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:11px;margin-top:3px;"><span style="color:var(--text2);">'+l[0]+'</span><span style="font-weight:800;color:var(--text);white-space:nowrap;">'+f(l[1])+'</span></div>'; };
-    return '<button type="button" id="pl-card-'+key+'" aria-expanded="'+open+'" onclick="plToggleCard(\''+key+'\')" style="display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;'+(open?'grid-column:span 2;':'')+'background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;">'+
-      '<div style="display:flex;justify-content:space-between;gap:6px;font-size:10px;font-weight:700;color:var(--text3);"><span>'+C.label+'</span><span>'+(open?'\u25b2':'\u25bc')+'</span></div><div style="font-size:14px;font-weight:900;color:#C62828;">'+f(C.total)+'</div>'+
-      (open?C.parts.map(function(pt){ return '<div style="font-size:9.5px;font-weight:700;color:var(--text3);border-top:1px solid var(--border);margin-top:6px;padding-top:5px;">'+pt[0]+'</div>'+pt[1].map(ln).join(''); }).join(''):'')+'</button>';
+    return '<button type="button" id="pl-card-'+key+'" class="pl-fold'+(open?' open':'')+'" aria-expanded="'+open+'" onmouseenter="plPlaceCard(this)" onfocus="plPlaceCard(this)" onclick="plToggleCard(\''+key+'\')">'+
+      '<span class="pl-fold-h"><span>'+C.label+'</span><span class="pl-fold-a"></span></span><span style="display:block;font-size:14px;font-weight:900;color:#C62828;">'+f(C.total)+'</span>'+
+      '<div class="pl-fold-b">'+C.parts.map(function(pt){ return '<div class="pl-fold-t">'+pt[0]+'</div>'+pt[1].map(ln).join(''); }).join('')+'</div></button>';
   };
-  S._foldCard=foldCard;
   var sel=function(v,l){ return '<option value="'+v+'"'+(S.kind===v?' selected':'')+'>'+l+'</option>'; };
   el.innerHTML=
     '<div style="padding:0 2px;">'+
@@ -18010,11 +18009,28 @@ function projLedgerRender(){
     if(si){ si.focus(); try{ si.setSelectionRange(si.value.length,si.value.length); }catch(e){} }
   }
 }
-// Redraws only this card, so the page doesn't jump
+// PC: the breakup floats under the card, so nothing moves under the mouse.
+// Touch: tapping opens it in place.
+(function(){
+  var st=document.createElement('style');
+  st.textContent=
+    '.pl-fold{position:relative;display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;}'+
+    '.pl-fold-h{display:flex;justify-content:space-between;gap:6px;font-size:10px;font-weight:700;color:var(--text3);}'+
+    '.pl-fold-a::after{content:"\\25BC";}.pl-fold-b{display:none;}'+
+    '.pl-fold-t{font-size:9.5px;font-weight:700;color:var(--text3);border-top:1px solid var(--border);margin-top:6px;padding-top:5px;}'+
+    '@media not all and (hover:hover) and (pointer:fine){.pl-fold.open{grid-column:span 2;}.pl-fold.open .pl-fold-b{display:block;}.pl-fold.open .pl-fold-a::after{content:"\\25B2";}}'+
+    '@media (hover:hover) and (pointer:fine){.pl-fold:hover .pl-fold-b,.pl-fold:focus-visible .pl-fold-b{display:block;position:absolute;z-index:30;top:100%;left:-1px;width:320px;max-width:80vw;cursor:default;background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:4px 12px 11px;box-shadow:0 10px 28px rgba(0,0,0,.22);}'+
+      '.pl-fold.pl-right .pl-fold-b{left:auto!important;right:-1px;}.pl-fold-b .pl-fold-t:first-child{border-top:none;margin-top:2px;}}';
+  document.head.appendChild(st);
+})();
+function plHasMouse(){ return !!(window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches); }
+// Open the floating breakup towards the left when the card is near the right edge
+function plPlaceCard(el){ el.classList.toggle('pl-right',el.getBoundingClientRect().left+340>document.documentElement.clientWidth); }
 function plToggleCard(key){
+  if(plHasMouse()) return;   // already showing on mouse-over
   var o=PL_STATE.openCards=PL_STATE.openCards||{}; o[key]=!o[key];
   var el=document.getElementById('pl-card-'+key);
-  if(el&&PL_STATE._foldCard){ el.outerHTML=PL_STATE._foldCard(key); document.getElementById('pl-card-'+key).focus({preventScroll:true}); }
+  if(el){ el.classList.toggle('open',o[key]); el.setAttribute('aria-expanded',o[key]); }
 }
 function projLedgerExport(kind){
   var d=projLedgerData();
