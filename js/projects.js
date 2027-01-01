@@ -17918,6 +17918,11 @@ function plPaidVia(mode){
   if(!mode) return 'unset';
   return /petty/i.test(mode)?'petty':(/^cash$/i.test(mode)?'cash':'bank');
 }
+// [label, amount] lines for the Gross paid card; they add up to Gross paid
+function plGrossSplit(d){
+  var x=d.ex||{};
+  return [['Base amount',d.bout],['GST',x['out|GST']||0],['Other additions',x['out|Additions']||0]].filter(function(l,i){return i<2||l[1];});
+}
 // [label, amount] lines for the Net paid card; they add up to Net paid
 function plPaidSplit(d){
   return [['Bank (transfer, UPI, cheque)',d.paid.bank],['Cash',d.paid.cash],['Petty cash',d.paid.petty],['Mode not entered',d.paid.unset]].filter(function(l,i){return i===0||l[1];});
@@ -17941,15 +17946,18 @@ function projLedgerRender(){
       '<td style="'+td+'text-align:right;'+nw+'font-weight:800;'+(r.bal<0?'color:#C62828;':'')+'">'+f(r.bal)+'</td></tr>';
   }).join('')||'<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--text3);">No payments in this period</td></tr>';
   var card=function(l,v,c){ return '<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;"><div style="font-size:10px;font-weight:700;color:var(--text3);">'+l+'</div><div style="font-size:14px;font-weight:900;color:'+c+';">'+f(v)+'</div></div>'; };
-  // Closed by default; tapping the card shows how Net paid was paid
-  var netPaidCard=function(){
-    var open=!!S.paidOpen;
+  // Cards with a breakup: closed by default, tapping one opens or closes it
+  var foldCard=function(key){
+    var C={
+      gross:{label:'Gross paid (bills counted once)',total:d.gout,title:'MADE UP OF',lines:plGrossSplit(d)},
+      net:{label:'Net paid',total:d.tout,title:'PAID THROUGH',lines:plPaidSplit(d)}
+    }[key], open=!!(S.openCards||{})[key];
     var ln=function(l){ return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:11px;margin-top:3px;"><span style="color:var(--text2);">'+l[0]+'</span><span style="font-weight:800;color:var(--text);white-space:nowrap;">'+f(l[1])+'</span></div>'; };
-    return '<button type="button" id="pl-net-paid" aria-expanded="'+open+'" onclick="plTogglePaid()" style="display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;'+(open?'grid-column:span 2;':'')+'background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;">'+
-      '<div style="display:flex;justify-content:space-between;font-size:10px;font-weight:700;color:var(--text3);"><span>Net paid</span><span>'+(open?'\u25b2':'\u25bc')+'</span></div><div style="font-size:14px;font-weight:900;color:#C62828;">'+f(d.tout)+'</div>'+
-      (open?'<div style="font-size:9.5px;font-weight:700;color:var(--text3);border-top:1px solid var(--border);margin-top:6px;padding-top:5px;">PAID THROUGH</div>'+plPaidSplit(d).map(ln).join(''):'')+'</button>';
+    return '<button type="button" id="pl-card-'+key+'" aria-expanded="'+open+'" onclick="plToggleCard(\''+key+'\')" style="display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;'+(open?'grid-column:span 2;':'')+'background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;">'+
+      '<div style="display:flex;justify-content:space-between;gap:6px;font-size:10px;font-weight:700;color:var(--text3);"><span>'+C.label+'</span><span>'+(open?'\u25b2':'\u25bc')+'</span></div><div style="font-size:14px;font-weight:900;color:#C62828;">'+f(C.total)+'</div>'+
+      (open?'<div style="font-size:9.5px;font-weight:700;color:var(--text3);border-top:1px solid var(--border);margin-top:6px;padding-top:5px;">'+C.title+'</div>'+C.lines.map(ln).join(''):'')+'</button>';
   };
-  S._netPaidCard=netPaidCard;
+  S._foldCard=foldCard;
   var sel=function(v,l){ return '<option value="'+v+'"'+(S.kind===v?' selected':'')+'>'+l+'</option>'; };
   el.innerHTML=
     '<div style="padding:0 2px;">'+
@@ -17968,7 +17976,7 @@ function projLedgerRender(){
       '<button onclick="projLedgerExport(\'pdf\')" style="border:none;background:#FFEBEE;color:#C62828;border-radius:8px;padding:8px 11px;font-weight:800;cursor:pointer;">PDF</button>'+
     '</div>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:start;margin-bottom:12px;">'+
-      card('Opening',d.opening,'var(--text)')+card('Base amount received',d.bin,'#2E7D32')+card('Gross received (bills counted once)',d.gin,'#2E7D32')+card('Net received',d.tin,'#2E7D32')+card('Base amount paid',d.bout,'#C62828')+card('Gross paid (bills counted once)',d.gout,'#C62828')+netPaidCard()+card('Net (closing)',d.closing,d.closing<0?'#C62828':'#1565C0')+
+      card('Opening',d.opening,'var(--text)')+card('Base amount received',d.bin,'#2E7D32')+card('Gross received (bills counted once)',d.gin,'#2E7D32')+card('Net received',d.tin,'#2E7D32')+card('Base amount paid',d.bout,'#C62828')+foldCard('gross')+foldCard('net')+card('Net (closing)',d.closing,d.closing<0?'#C62828':'#1565C0')+
     '</div>'+
     (function(){
       var ks=Object.keys(d.ex||{}); if(!ks.length) return '';
@@ -17994,10 +18002,10 @@ function projLedgerRender(){
   }
 }
 // Redraws only this card, so the page doesn't jump
-function plTogglePaid(){
-  PL_STATE.paidOpen=!PL_STATE.paidOpen;
-  var el=document.getElementById('pl-net-paid');
-  if(el&&PL_STATE._netPaidCard){ el.outerHTML=PL_STATE._netPaidCard(); document.getElementById('pl-net-paid').focus({preventScroll:true}); }
+function plToggleCard(key){
+  var o=PL_STATE.openCards=PL_STATE.openCards||{}; o[key]=!o[key];
+  var el=document.getElementById('pl-card-'+key);
+  if(el&&PL_STATE._foldCard){ el.outerHTML=PL_STATE._foldCard(key); document.getElementById('pl-card-'+key).focus({preventScroll:true}); }
 }
 function projLedgerExport(kind){
   var d=projLedgerData();
