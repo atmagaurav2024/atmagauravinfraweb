@@ -402,6 +402,14 @@ async function loadProjData(forceFetch){
 // Project list filter tabs: All / Ongoing / DLP / Completed (default Ongoing).
 // "Ongoing" = everything not under DLP and not completed (planning, RR,
 // in-progress, active) so no project becomes unreachable except via All.
+var PROJ_STATUS_MAP = {
+  'in-progress':{label:'In Progress',col:'#1565C0'},
+  'under-dlp':{label:'Under DLP',col:'#F57F17'},
+  'fully-completed':{label:'Completed',col:'#2E7D32'},
+  'planning':{label:'Planning',col:'#6A1B9A'},
+  'rr':      {label:'RR',col:'#00838F'},
+  'active':{label:'Active',col:'#1565C0'}
+};
 var PROJ_LIST_FILTER='ongoing';
 function projBucket(p){
   var st=(p&&p.status)||'';
@@ -437,14 +445,7 @@ function renderProjList(list){
     el.innerHTML='<div style="text-align:center;padding:40px;color:var(--text3);"><div style="font-size:36px;">&#127959;</div><div style="font-weight:700;margin-top:10px;">No projects yet</div><div style="font-size:12px;margin-top:6px;">Tap + to add</div></div>';
     return;
   }
-  var statusMap = {
-    'in-progress':{label:'In Progress',col:'#1565C0'},
-    'under-dlp':{label:'Under DLP',col:'#F57F17'},
-    'fully-completed':{label:'Completed',col:'#2E7D32'},
-    'planning':{label:'Planning',col:'#6A1B9A'},
-    'rr':      {label:'RR',col:'#00838F'},
-    'active':{label:'Active',col:'#1565C0'}
-  };
+  var statusMap = PROJ_STATUS_MAP;
   el.innerHTML = filterBar + list.map(function(p){
     var st = statusMap[p.status]||{label:p.status||'Active',col:'#1565C0'};
     var inrFmt=function(n){return n?'\u20b9'+Number(n).toLocaleString('en-IN'):'';};
@@ -17780,6 +17781,7 @@ async function projLedgerLoad(){
     ]);
     if(ticket!==PL_STATE.ticket) return;
     var proj=ALL?{}:(PROJ_DATA.find(function(p){return p.id===projId;})||{});
+    PL_STATE.proj=proj;
     PL_STATE.projName=ALL?'All Projects':(proj.name||'');
     var pmap={}; (PROJ_DATA||[]).forEach(function(p){pmap[p.id]=p;});
     var cur='';
@@ -17981,109 +17983,152 @@ function plGrossWent(d){
 function plPaidSplit(d){
   return [['Bank (transfer, UPI, cheque)',d.paid.bank],['Cash',d.paid.cash],['Petty cash',d.paid.petty],['Mode not entered',d.paid.unset]].filter(function(l,i){return i===0||l[1];});
 }
+function plMoney(n){ n=Math.round((Number(n)||0)*100)/100; return (n<0?'\u2212':'')+'\u20b9'+Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function projLedgerRender(){
   var el=document.getElementById('ledger-content'); if(!el) return;
-  var S=PL_STATE, d=projLedgerData();
-  var f=function(n){return '\u20b9'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});};
-  var fd=function(x){ var p=String(x||'').split('-'); return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:(x||''); };
-  var td='padding:6px 6px;border-bottom:1px solid var(--border);font-size:11px;vertical-align:top;';
-  var nw='white-space:nowrap;';
-  var body=d.rows.map(function(r){
-    return '<tr><td style="'+td+'white-space:nowrap;">'+fd(r.date)+'</td>'+
-      '<td style="'+td+'min-width:150px;word-break:break-word;">'+(r.proj?'<div style="font-size:10px;font-weight:800;color:#1565C0;">&#128207; '+esc(r.proj)+'</div>':'')+'<b>'+esc(r.label)+'</b>'+(r.party?' \u00b7 '+esc(r.party):'')+(r.ref?'<br><span style="color:var(--text3);">'+esc(r.ref)+'</span>':'')+(r.note?'<br><span style="color:var(--text3);font-size:10.5px;">'+esc(r.note)+'</span>':'')+
-        (r.lines?'<div style="margin-top:4px;padding:4px 8px;background:var(--bg);border-radius:6px;font-size:10.5px;max-width:300px;">'+r.lines.map(function(l){ var neg=l[1]<0; return '<div style="display:flex;justify-content:space-between;gap:12px;"><span>'+esc(l[0])+'</span><span style="font-weight:700;color:'+(neg?'#C62828':'inherit')+';">'+(neg?'\u2212':'')+f(Math.abs(l[1]))+'</span></div>'; }).join('')+
-          '<div style="display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--border);margin-top:2px;padding-top:2px;font-weight:800;"><span>'+(r.inAmt?'Net received':'Net paid')+'</span><span>'+f(r.inAmt||r.outAmt)+'</span></div></div>':'')+'</td>'+
-      '<td style="'+td+'white-space:nowrap;">'+esc(r.mode||'\u2014')+'</td>'+
-      '<td style="'+td+'text-align:right;'+nw+'color:var(--text2);">'+f(r.gross||r.inAmt||r.outAmt)+'</td>'+
-      '<td style="'+td+'text-align:right;'+nw+'color:#2E7D32;font-weight:700;">'+(r.inAmt?f(r.inAmt):'')+'</td>'+
-      '<td style="'+td+'text-align:right;'+nw+'color:#C62828;font-weight:700;">'+(r.outAmt?f(r.outAmt):'')+'</td>'+
-      '<td style="'+td+'text-align:right;'+nw+'font-weight:800;'+(r.bal<0?'color:#C62828;':'')+'">'+f(r.bal)+'</td></tr>';
-  }).join('')||'<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--text3);">No payments in this period</td></tr>';
-  var card=function(l,v,c){ return '<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;"><div style="font-size:10px;font-weight:700;color:var(--text3);">'+l+'</div><div style="font-size:14px;font-weight:900;color:'+c+';">'+f(v)+'</div></div>'; };
-  // Cards with a breakup: shown on mouse-over on a PC, by tapping on a touch screen (see .pl-fold styles)
-  var pf=plProfit(d), op=S.open, cards={};
-  if(op){
-    var some=function(L){ return L.filter(function(l){ return l[1]; }); };
-    var bl=function(o){ return 'Unpaid bills'+(o.count?' ('+o.count+')':''); };
-    var extra=function(L){ L=some(L); return L.length?[['NOT COUNTED ABOVE, FOR YOUR INFORMATION',L]]:[]; };
-    var net=op.come.total-op.pay.total;
-    cards.come={label:'Still to come',total:op.come.total,color:'#2E7D32',parts:[['FROM CLIENTS',[[bl(op.come),op.come.bills],['Retention / deposit held by clients',op.come.held]]]].concat(extra([['Advances not yet adjusted in bills',op.come.adv],['TDS cut by clients (tax credit)',op.come.tds],['Other cuts by clients',op.come.cuts]])),note:'Includes GST. Work done but not yet billed is not included.'};
-    cards.pay={label:'Still to be paid',total:op.pay.total,color:'#C62828',parts:[['TO PARTIES',[[bl(op.pay),op.pay.bills],['Retention / deposit you are holding',op.pay.held]]]].concat(extra([['Advances not yet adjusted in bills',op.pay.adv],['TDS deducted (goes to government)',op.pay.tds],['Other cuts from parties',op.pay.cuts]])),note:'Includes GST. Work done by parties but not yet billed is not included.'};
-    cards.still={label:'Net still',total:net,color:net<0?'#C62828':'#1565C0',parts:[['STILL TO COME \u2212 STILL TO BE PAID',[['Still to come',op.come.total],['Less: still to be paid',-op.pay.total],['Net still',net]]]]};
-  }
-  var foldCard=function(key){
-    var C={
-      profit:{label:'Profit so far (without GST)',total:pf.total,color:pf.total<0?'#C62828':'#2E7D32',parts:[['FROM CLIENTS',pf.income],['TO PARTIES AND EXPENSES',pf.cost],['PROFIT = INCOME \u2212 COST',[['Profit so far',pf.total]]]],note:'Only entries in this ledger. Bills with no payment yet, penalties and company overheads are not included.'},
-      gross:{label:'Gross paid (bills counted once)',total:d.gout,parts:[['MADE UP OF',plGrossSplit(d)],['WHERE IT WENT',plGrossWent(d)]]},
-      net:{label:'Net paid',total:d.tout,parts:[['PAID THROUGH',plPaidSplit(d)]]}
-    }[key]||cards[key], open=!!(S.openCards||{})[key];
-    var ln=function(l){ return '<div style="display:flex;justify-content:space-between;gap:10px;font-size:11px;margin-top:3px;"><span style="color:var(--text2);">'+l[0]+'</span><span style="font-weight:800;color:var(--text);white-space:nowrap;">'+f(l[1])+'</span></div>'; };
-    return '<button type="button" id="pl-card-'+key+'" class="pl-fold'+(open?' open':'')+'" aria-expanded="'+open+'" onmouseenter="plPlaceCard(this)" onfocus="plPlaceCard(this)" onclick="plToggleCard(\''+key+'\')">'+
-      '<span class="pl-fold-h"><span>'+C.label+'</span><span class="pl-fold-a"></span></span><span style="display:block;font-size:14px;font-weight:900;color:'+(C.color||'#C62828')+';">'+f(C.total)+'</span>'+
-      '<div class="pl-fold-b">'+C.parts.map(function(pt){ return '<div class="pl-fold-t">'+pt[0]+'</div>'+pt[1].map(ln).join(''); }).join('')+(C.note?'<div style="font-size:9.5px;color:var(--text3);margin-top:7px;white-space:normal;">'+C.note+'</div>':'')+'</div></button>';
+  var S=PL_STATE, d=projLedgerData(), f=plMoney, x=d.ex||{};
+  var fd=function(v){ var p=String(v||'').slice(0,10).split('-'); return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:(v||''); };
+  var tone=function(n){ return n<0?'pl-neg':'pl-pos'; };
+
+  // ── Figures with a breakup: floats on mouse-over on a PC, opens by tapping on a touch screen ──
+  var pf=plProfit(d), op=S.open;
+  var some=function(L){ return L.filter(function(l){ return l[1]; }); };
+  var cards={
+    gross:{label:'Gross paid',total:d.gout,parts:[['Made up of',plGrossSplit(d)],['Where it went',plGrossWent(d)]]},
+    net:{label:'Net paid',total:d.tout,sub:'To parties and expenses',parts:[['Paid through',plPaidSplit(d)]]},
+    profit:{label:'Profit so far',total:pf.total,tone:tone(pf.total),sub:'Without GST',parts:[['From clients',pf.income],['To parties and expenses',pf.cost],['Profit = income \u2212 cost',[['Profit so far',pf.total]]]],note:'Only entries in this ledger. Bills with no payment yet, penalties and company overheads are not included.'}
   };
-  var sel=function(v,l){ return '<option value="'+v+'"'+(S.kind===v?' selected':'')+'>'+l+'</option>'; };
-  el.innerHTML=
-    '<div style="padding:0 2px;">'+
-    '<div style="margin-bottom:8px;"><input id="pl-search" class="finp" style="margin:0;width:100%;" type="search" placeholder="&#128269; Search name, bill, reference, mode..." value="'+esc(S.q||'')+'" oninput="PL_STATE.q=this.value;PL_STATE._focus=true;projLedgerRender()"></div>'+
-    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">'+
-      '<div><div style="font-size:10px;font-weight:700;color:var(--text3);">From</div><input type="date" class="finp" style="margin:0;" value="'+(S.from||'')+'" onchange="PL_STATE.from=this.value;projLedgerRender()"></div>'+
-      '<div><div style="font-size:10px;font-weight:700;color:var(--text3);">To</div><input type="date" class="finp" style="margin:0;" value="'+(S.to||'')+'" onchange="PL_STATE.to=this.value;projLedgerRender()"></div>'+
-      '<div><div style="font-size:10px;font-weight:700;color:var(--text3);">Show</div><div style="display:flex;gap:4px;">'+
-        [['all','All entries','#111827'],['in','Credit only','#2E7D32'],['out','Debit only','#C62828']].map(function(o){
-          var on=S.kind===o[0];
-          return '<button onclick="PL_STATE.kind=\''+o[0]+'\';projLedgerRender()" style="border:1.5px solid '+o[2]+';background:'+(on?o[2]:'transparent')+';color:'+(on?'#fff':o[2])+';border-radius:8px;padding:7px 10px;font-size:11.5px;font-weight:800;cursor:pointer;white-space:nowrap;">'+o[1]+'</button>';
-        }).join('')+'</div></div>'+
-      ((S.from||S.to||S.q)?'<button class="btn btn-outline" onclick="PL_STATE.from=\'\';PL_STATE.to=\'\';PL_STATE.q=\'\';projLedgerRender()">Clear filters</button>':'')+
-      '<div style="flex:1;"></div>'+
-      '<button onclick="projLedgerExport(\'csv\')" style="border:none;background:#E8F5E9;color:#2E7D32;border-radius:8px;padding:8px 11px;font-weight:800;cursor:pointer;">Excel</button>'+
-      '<button onclick="projLedgerExport(\'pdf\')" style="border:none;background:#FFEBEE;color:#C62828;border-radius:8px;padding:8px 11px;font-weight:800;cursor:pointer;">PDF</button>'+
+  if(op){
+    var bl=function(o){ return 'Unpaid bills'+(o.count?' ('+o.count+')':''); };
+    var extra=function(L){ L=some(L); return L.length?[['Not counted above, for your information',L]]:[]; };
+    var net=op.come.total-op.pay.total;
+    cards.come={label:'Still to come',total:op.come.total,parts:[['From clients',[[bl(op.come),op.come.bills],['Retention / deposit held by clients',op.come.held]]]].concat(extra([['Advances not yet adjusted in bills',op.come.adv],['TDS cut by clients (tax credit)',op.come.tds],['Other cuts by clients',op.come.cuts]])),note:'Includes GST. Work done but not yet billed is not included.'};
+    cards.pay={label:'Still to be paid',total:op.pay.total,parts:[['To parties',[[bl(op.pay),op.pay.bills],['Retention / deposit you are holding',op.pay.held]]]].concat(extra([['Advances not yet adjusted in bills',op.pay.adv],['TDS deducted (goes to government)',op.pay.tds],['Other cuts from parties',op.pay.cuts]])),note:'Includes GST. Work done by parties but not yet billed is not included.'};
+    cards.still={label:'Net still',total:net,strong:1,tone:tone(net),parts:[['Still to come \u2212 still to be paid',[['Still to come',op.come.total],['Less: still to be paid',-op.pay.total],['Net still',net]]]]};
+  }
+  var fold=function(key,kind){
+    var C=cards[key], open=!!(S.openCards||{})[key];
+    return '<button type="button" id="pl-card-'+key+'" class="pl-fold '+kind+(C.strong?' pl-strong':'')+(open?' open':'')+'" aria-expanded="'+open+'" onmouseenter="plPlaceCard(this)" onfocus="plPlaceCard(this)" onclick="plToggleCard(\''+key+'\')">'+
+      '<span class="pl-l">'+C.label+'<i class="pl-fold-a"></i></span><span class="pl-v '+(C.tone||'')+'">'+f(C.total)+'</span>'+(C.sub&&kind==='pl-kpi'?'<span class="pl-s">'+C.sub+'</span>':'')+
+      '<span class="pl-fold-b">'+C.parts.map(function(pt){ return '<span class="pl-fold-t">'+pt[0]+'</span>'+pt[1].map(function(l){ return '<span class="pl-bl"><span>'+l[0]+'</span><b>'+f(l[1])+'</b></span>'; }).join(''); }).join('')+(C.note?'<span class="pl-note">'+C.note+'</span>':'')+'</span></button>';
+  };
+  var kpi=function(l,v,c,sub){ return '<div class="pl-kpi"><span class="pl-l">'+l+'</span><span class="pl-v '+c+'">'+f(v)+'</span><span class="pl-s">'+sub+'</span></div>'; };
+  var line=function(l,v,strong){ return '<div class="pl-row'+(strong?' pl-strong':'')+'"><span class="pl-l">'+l+'</span><span class="pl-v">'+f(v)+'</span></div>'; };
+
+  // ── One side as a statement: base + GST = gross, less deductions = net ──
+  var side=function(k,base,gross,netAmt,grossRow,netLabel,tdsLabel){
+    var cuts=some([[tdsLabel,x[k+'|TDS']],['Other deductions',x[k+'|Other deductions']],['Advance adjusted in bills',x[k+'|Advance adjusted']]]);
+    var rest=Math.round((gross-cuts.reduce(function(t,l){return t+l[1];},0)-netAmt)*100)/100;
+    return line('Base amount',base)+line('GST',x[k+'|GST']||0)+(x[k+'|Additions']?line('Other additions',x[k+'|Additions']):'')+grossRow+
+      cuts.map(function(l){ return line('Less: '+l[0].replace(/^[AO]/,function(c){return c.toLowerCase();}),-l[1]); }).join('')+
+      (rest?line(Math.abs(rest)<5?'Round-off':(rest>0?'Less: unpaid bill balance':'Paid above bill amount'),-rest):'')+
+      line(netLabel,netAmt,1);
+  };
+  var panel=function(t,sub,body){ return '<section class="pl-panel"><h3>'+t+(sub?'<small>'+sub+'</small>':'')+'</h3>'+body+'</section>'; };
+
+  // ── Heading ──
+  var p=S.proj||{}, st=PROJ_STATUS_MAP[p.status]||{label:p.status||'Active',col:'#1565C0'};
+  var fact=function(l,v){ return v?'<div><span>'+l+'</span><b>'+v+'</b></div>':''; };
+  var head=S.all
+    ?'<header class="pl-head"><div class="pl-ht"><h2>All Projects</h2><p>Every receipt and payment across '+(PROJ_DATA||[]).length+' projects</p></div></header>'
+    :'<header class="pl-head"><div class="pl-ht"><p>'+esc(p.code||'')+' <em style="color:'+st.col+';background:'+st.col+'18;">'+esc(st.label)+'</em></p><h2>'+esc(p.name||'')+'</h2><p>'+[p.client,p.location].filter(Boolean).map(esc).join(' &middot; ')+'</p></div>'+
+      '<div class="pl-facts">'+fact('Project value',p.contract_value?'\u20b9'+Number(p.contract_value).toLocaleString('en-IN'):'')+fact('Completion',p.completion_date?fd(p.completion_date):'')+'</div></header>';
+
+  // ── Entries ──
+  var body=d.rows.map(function(r){
+    var amt=r.inAmt||r.outAmt, who=r.party||r.label;
+    return '<div class="pl-tr">'+
+      '<div class="pl-d">'+fd(r.date)+'</div>'+
+      '<div class="pl-p"><b>'+esc(who)+'</b>'+(r.party?'<span class="pl-k">'+esc(r.label)+'</span>':'')+
+        ((r.ref||r.note)?'<div class="pl-m">'+[r.ref,r.note].filter(Boolean).map(esc).join(' &middot; ')+'</div>':'')+
+        (r.proj?'<div class="pl-m pl-pn" title="'+esc(r.proj).replace(/"/g,'&quot;')+'">'+esc(r.proj)+'</div>':'')+
+        (r.lines?'<details class="pl-bk"><summary>Breakup</summary>'+r.lines.map(function(l){ return '<div class="pl-bl"><span>'+esc(String(l[0]).replace('(TDS)','').replace(/^\u2212 /,'Less: ').replace(/^[+=] /,'').trim())+'</span><b>'+f(l[1])+'</b></div>'; }).join('')+
+          '<div class="pl-bl pl-bt"><span>'+(r.inAmt?'Net received':'Net paid')+'</span><b>'+f(amt)+'</b></div></details>':'')+'</div>'+
+      '<div class="pl-mode">'+esc(r.mode||'\u2014')+'</div>'+
+      '<div class="pl-n pl-g">'+f(r.gross||amt)+'</div>'+
+      '<div class="pl-n pl-in'+(r.inAmt?'':' pl-e')+'">'+(r.inAmt?f(r.inAmt):'')+'</div>'+
+      '<div class="pl-n pl-out'+(r.outAmt?'':' pl-e')+'">'+(r.outAmt?f(r.outAmt):'')+'</div>'+
+      '<div class="pl-n pl-b">'+f(r.bal)+'</div></div>';
+  }).join('');
+
+  var filtered=S.from||S.to||S.q||S.kind!=='all';
+  el.innerHTML='<div class="pl">'+head+
+    '<div class="pl-bar">'+
+      '<input id="pl-search" class="pl-inp pl-q" type="search" aria-label="Search entries" placeholder="Search name, bill, reference, mode" value="'+esc(S.q||'').replace(/"/g,'&quot;')+'" oninput="PL_STATE.q=this.value;PL_STATE._focus=true;projLedgerRender()">'+
+      '<label>From <input type="date" class="pl-inp" value="'+(S.from||'')+'" onchange="PL_STATE.from=this.value;projLedgerRender()"></label>'+
+      '<label>To <input type="date" class="pl-inp" value="'+(S.to||'')+'" onchange="PL_STATE.to=this.value;projLedgerRender()"></label>'+
+      '<div class="pl-seg" data-sr="1">'+[['all','All'],['in','Received'],['out','Paid']].map(function(o){ var on=S.kind===o[0]; return '<button type="button" aria-pressed="'+on+'" class="'+(on?'on':'')+'" onclick="PL_STATE.kind=\''+o[0]+'\';projLedgerRender()">'+o[1]+'</button>'; }).join('')+'</div>'+
+      (filtered?'<button type="button" class="pl-btn" onclick="PL_STATE.from=\'\';PL_STATE.to=\'\';PL_STATE.q=\'\';PL_STATE.kind=\'all\';projLedgerRender()">Clear</button>':'')+
+      '<span class="pl-exp"><button type="button" class="pl-btn" onclick="projLedgerExport(\'csv\')">Excel</button><button type="button" class="pl-btn" onclick="projLedgerExport(\'pdf\')">PDF</button></span>'+
     '</div>'+
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:start;margin-bottom:12px;">'+
-      card('Opening',d.opening,'var(--text)')+card('Base amount received',d.bin,'#2E7D32')+card('Gross received (bills counted once)',d.gin,'#2E7D32')+card('Net received',d.tin,'#2E7D32')+card('Base amount paid',d.bout,'#C62828')+foldCard('gross')+foldCard('net')+card('Net (closing)',d.closing,d.closing<0?'#C62828':'#1565C0')+(S.kind==='all'?foldCard('profit'):'')+
+    '<div class="pl-kpis">'+kpi('Net received',d.tin,'','From clients')+fold('net','pl-kpi')+
+      kpi('Net (closing)',d.closing,d.closing<0?'pl-neg':'',S.from?'Includes opening '+f(d.opening):'Received \u2212 paid')+
+      (S.kind==='all'?fold('profit','pl-kpi'):'')+'</div>'+
+    '<div class="pl-panels">'+
+      panel('Received','from clients',side('in',d.bin,d.gin,d.tin,line('Gross received',d.gin,1),'Net received','TDS cut by clients'))+
+      panel('Paid','to parties and expenses',side('out',d.bout,d.gout,d.tout,fold('gross','pl-row pl-strong'),'Net paid','TDS deducted'))+
+      (op?panel('Still open today','all dates',fold('come','pl-row')+fold('pay','pl-row')+fold('still','pl-row')):'')+
     '</div>'+
-    (op?'<div style="font-size:10px;font-weight:700;color:var(--text3);margin:0 0 4px;">STILL OPEN TODAY (all dates, search not applied)</div>'+
-      '<div data-sr="1" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:start;margin-bottom:12px;">'+foldCard('come')+foldCard('pay')+foldCard('still')+'</div>':'')+
-    (function(){
-      var ks=Object.keys(d.ex||{}); if(!ks.length) return '';
-      var order=['GST','Additions','TDS','Other deductions','Advance adjusted'];
-      ks.sort(function(a,b){ var x=a.split('|'), y=b.split('|'); return (x[0]===y[0]?0:(x[0]==='in'?-1:1))||(order.indexOf(x[1])-order.indexOf(y[1])); });
-      return '<div style="font-size:10px;font-weight:700;color:var(--text3);margin:0 0 4px;">ADDITIONS &amp; DEDUCTIONS (from the breakups below)</div>'+
-        '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:12px;">'+ks.map(function(k){
-          var p=k.split('|'), isIn=p[0]==='in';
-          var plus=(p[1]==='GST'||p[1]==='Additions');
-          return card(p[1]+(isIn?' (client side)':' (party side)'),d.ex[k],plus?'#2E7D32':'#C62828');
-        }).join('')+'</div>';
-    })()+
-    '<div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;overflow-x:auto;-webkit-overflow-scrolling:touch;">'+
-      '<table style="width:100%;border-collapse:collapse;min-width:0;"><thead><tr style="background:var(--bg);">'+
-        ['Date','Particulars','Mode','Gross','Credit (Received)','Debit (Paid)','Balance'].map(function(h,i){return '<th style="padding:7px 6px;font-size:9.5px;text-align:'+(i>=3?'right':'left')+';color:var(--text3);text-transform:uppercase;">'+h+'</th>';}).join('')+
-      '</tr></thead><tbody>'+body+'</tbody></table></div>'+
-    '<div style="font-size:10px;color:var(--text3);margin-top:8px;">Cash movement for this project: client receipts and advances in; party payments, party advances, other expenses and petty cash spent here out. TDS withheld by the client is noted but not counted as cash. Gross is the amount before deductions (TDS etc.); Net Received / Net Paid is the actual money moved; Balance is running (received \u2212 paid).</div>'+
-    '</div>';
+    '<section class="pl-tbl"><h3>Entries<small>'+d.rows.length+(d.rows.length===1?' entry':' entries')+'</small></h3>'+
+      (body?'<div class="pl-tr pl-th"><div>Date</div><div>Particulars</div><div>Mode</div><div class="pl-n">Gross</div><div class="pl-n">Received</div><div class="pl-n">Paid</div><div class="pl-n">Balance</div></div>'+body+
+        '<div class="pl-tr pl-tf"><div class="pl-d"></div><div class="pl-p"><b>Total</b></div><div class="pl-mode"></div><div class="pl-n pl-g"></div><div class="pl-n pl-in">'+f(d.tin)+'</div><div class="pl-n pl-out">'+f(d.tout)+'</div><div class="pl-n pl-b">'+f(d.closing)+'</div></div>'
+      :'<div class="pl-empty">'+(filtered?'No entries match these filters.':'No receipts or payments entered yet.')+'</div>')+
+    '</section>'+
+    '<p class="pl-foot">Gross is the bill or advance before TDS and other deductions. Net is the money that actually moved. Balance is the running total of received minus paid.</p></div>';
   if(S._focus){   // typing re-draws the page: put the cursor back in the search box
     S._focus=false;
     var si=document.getElementById('pl-search');
     if(si){ si.focus(); try{ si.setSelectionRange(si.value.length,si.value.length); }catch(e){} }
   }
 }
-// PC: the breakup floats under the card, so nothing moves under the mouse.
+// PC: a breakup floats under its figure, so nothing moves under the mouse.
 // Touch: tapping opens it in place.
 (function(){
   var st=document.createElement('style');
-  st.textContent=
-    '.pl-fold{position:relative;display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:9px 12px;}'+
-    '.pl-fold-h{display:flex;justify-content:space-between;gap:6px;font-size:10px;font-weight:700;color:var(--text3);}'+
-    '.pl-fold-a::after{content:"\\25BC";}.pl-fold-b{display:none;}'+
-    '.pl-fold-t{font-size:9.5px;font-weight:700;color:var(--text3);border-top:1px solid var(--border);margin-top:6px;padding-top:5px;}'+
-    '@media not all and (hover:hover) and (pointer:fine){.pl-fold.open{grid-column:span 2;}.pl-fold.open .pl-fold-b{display:block;}.pl-fold.open .pl-fold-a::after{content:"\\25B2";}}'+
-    '@media (hover:hover) and (pointer:fine){.pl-fold:hover .pl-fold-b,.pl-fold:focus-visible .pl-fold-b{display:block;position:absolute;z-index:30;top:100%;left:-1px;width:320px;max-width:80vw;cursor:default;background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:4px 12px 11px;box-shadow:0 10px 28px rgba(0,0,0,.22);}'+
-      '.pl-fold.pl-right .pl-fold-b{left:auto!important;right:-1px;}.pl-fold-b .pl-fold-t:first-child{border-top:none;margin-top:2px;}}';
+  st.textContent=[
+    '.pl{font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;padding:2px 2px 20px;}',
+    '.pl h2,.pl h3,.pl p{margin:0;}',
+    '.pl-head{display:flex;gap:16px 32px;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px;}',
+    '.pl-ht{flex:1 1 320px;min-width:0;}.pl-head h2{font-size:17px;font-weight:800;line-height:1.35;margin:3px 0;max-width:75ch;text-wrap:balance;}.pl-head p{font-size:12px;color:var(--text2);}',
+    '.pl-head em{font-style:normal;font-weight:700;font-size:11px;padding:2px 8px;border-radius:5px;margin-left:6px;}',
+    '.pl-facts{display:flex;gap:28px;}.pl-facts span{display:block;font-size:11px;color:var(--text2);}.pl-facts b{font-size:14px;}',
+    '.pl-bar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:12px;}',
+    '.pl-inp{height:34px;box-sizing:border-box;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:var(--card-bg);color:var(--text);font:600 12.5px Nunito,sans-serif!important;}.pl-q{flex:1 1 200px;min-width:0;}',
+    '.pl-bar label{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:6px;}',
+    '.pl-seg{display:flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;background:var(--card-bg);}.pl-seg button{height:32px;padding:0 12px;border:0;background:none;color:var(--text2);font:700 12px Nunito,sans-serif;cursor:pointer;}.pl-seg .on{background:#111827;color:#fff;}',
+    '.pl-btn{height:34px;padding:0 13px;border:1px solid var(--border);border-radius:7px;background:var(--card-bg);color:var(--text);font:700 12px Nunito,sans-serif;cursor:pointer;}.pl-btn:hover{border-color:var(--text3);}.pl-exp{display:flex;gap:6px;margin-left:auto;}',
+    '.pl button:focus-visible,.pl-inp:focus-visible,.pl summary:focus-visible{outline:2px solid #1565C0;outline-offset:1px;}',
+    '.pl-kpis{display:flex;background:var(--card-bg);border:1px solid var(--border);border-radius:10px;margin-bottom:12px;}',
+    '.pl-kpi{flex:1 1 0;min-width:0;padding:13px 16px 12px;border-left:1px solid var(--border)!important;}.pl-kpi:first-child{border-left:0!important;}',
+    '.pl-kpi .pl-l,.pl-kpi .pl-v,.pl-kpi .pl-s{display:block;}.pl-kpi .pl-l{font-size:12px;font-weight:700;color:var(--text2);}.pl-kpi>.pl-v{font-size:20px;font-weight:800;line-height:1.4;white-space:nowrap;}.pl-s{font-size:11px;color:var(--text2);}',
+    '.pl-pos{color:#2E7D32;}.pl-neg{color:#C62828;}',
+    '.pl-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start;margin-bottom:12px;}',
+    '.pl-panel,.pl-tbl{background:var(--card-bg);border:1px solid var(--border);border-radius:10px;}.pl-panel{padding-bottom:5px;}',
+    '.pl h3{font-size:13px;font-weight:800;padding:11px 16px 9px;border-bottom:1px solid var(--border);}.pl h3 small{font-size:11.5px;font-weight:600;color:var(--text2);margin-left:6px;}',
+    '.pl-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;padding:5px 16px;font-size:12.5px;}.pl-row>.pl-l{color:var(--text2);}.pl-row>.pl-v{font-weight:600;white-space:nowrap;margin-left:auto;}',
+    '.pl-row.pl-strong>.pl-l{color:var(--text);font-weight:800;}.pl-row.pl-strong>.pl-v{font-weight:800;}.pl-strong:last-child{border-top:1px solid var(--border)!important;margin-top:3px;padding-top:7px;}',
+    '.pl-fold{position:relative;width:100%;text-align:left;font-family:inherit;color:inherit;cursor:pointer;background:none;border:0;}.pl-kpi.pl-fold{width:auto;}',
+    '.pl-fold-a{display:inline-block;width:5px;height:5px;border:solid var(--text3);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 0 3px 7px;}.pl-fold.open .pl-fold-a{transform:rotate(-135deg);margin-bottom:-1px;}',
+    '.pl-fold-b{display:none;}.pl-fold-t{display:block;font-size:11px;font-weight:700;color:var(--text2);border-top:1px solid var(--border);margin-top:8px;padding-top:7px;}.pl-note{display:block;font-size:11px;font-weight:500;color:var(--text2);margin-top:8px;line-height:1.4;white-space:normal;}',
+    '.pl-bl{display:flex;justify-content:space-between;gap:12px;font-size:12px;font-weight:500;margin-top:4px;color:var(--text2);}.pl-bl b{color:var(--text);font-weight:700;white-space:nowrap;}',
+    '@media not all and (hover:hover) and (pointer:fine){.pl-fold.open .pl-fold-b{display:block;flex:1 0 100%;padding-bottom:6px;}.pl-kpi.open{flex-basis:100%!important;}}',
+    '@media (hover:hover) and (pointer:fine){.pl-row.pl-fold:hover{background:var(--bg);}.pl-fold:hover .pl-fold-b,.pl-fold:focus-visible .pl-fold-b{display:block;position:absolute;z-index:30;top:100%;left:0;width:330px;max-width:80vw;box-sizing:border-box;cursor:default;background:var(--card-bg);border:1px solid var(--border);border-radius:10px;padding:4px 14px 12px;box-shadow:0 10px 28px rgba(0,0,0,.18);}.pl-fold.pl-right .pl-fold-b{left:auto!important;right:0;}.pl-fold-b .pl-fold-t:first-child{border-top:0;margin-top:2px;}}',
+    '.pl-tr{display:grid;grid-template-columns:82px minmax(160px,1fr) 104px repeat(4,minmax(96px,122px));gap:0 12px;padding:9px 16px;border-bottom:1px solid var(--border);font-size:12.5px;align-items:start;}.pl-tr:last-child{border-bottom:0;}',
+    '.pl-th{font-size:11.5px;font-weight:700;color:var(--text2);background:var(--bg);padding:7px 16px;}.pl-tf{font-weight:800;background:var(--bg);border-radius:0 0 10px 10px;}',
+    '.pl-n{text-align:right;white-space:nowrap;}.pl-in{color:#2E7D32;font-weight:700;}.pl-out{font-weight:700;}.pl-g,.pl-d,.pl-mode{color:var(--text2);}.pl-b{font-weight:600;}.pl-tf .pl-b{font-weight:800;}',
+    '.pl-p{min-width:0;overflow-wrap:anywhere;}.pl-k{color:var(--text2);margin-left:8px;font-size:12px;}.pl-m{color:var(--text2);font-size:11.5px;margin-top:2px;}.pl-pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+    '.pl-bk{margin-top:3px;max-width:330px;}.pl-bk summary{cursor:pointer;font-size:11.5px;font-weight:700;color:#1565C0;width:max-content;}.pl-bk[open]{padding-bottom:4px;}.pl-bt{border-top:1px solid var(--border);padding-top:4px;}',
+    '.pl-empty{padding:28px 16px;text-align:center;color:var(--text2);}.pl-foot{font-size:11.5px;color:var(--text2);margin-top:10px!important;max-width:90ch;}',
+    '@media(max-width:1000px){.pl-panels{grid-template-columns:repeat(2,minmax(0,1fr));}.pl-kpi>.pl-v{font-size:17px;}.pl-tr{grid-template-columns:78px minmax(130px,1fr) 88px repeat(3,minmax(88px,112px));}.pl-g,.pl-th>:nth-child(4){display:none;}}',
+    '@media(max-width:700px){.pl-panels{grid-template-columns:minmax(0,1fr);}.pl-kpis{flex-wrap:wrap;}.pl-kpi{flex:1 0 50%;box-sizing:border-box;padding:11px 12px;}.pl-kpi:nth-child(odd){border-left:0!important;}.pl-kpi:nth-child(n+3){border-top:1px solid var(--border)!important;}.pl-kpi>.pl-v{font-size:16px;}',
+      '.pl-inp{font-size:16px!important;height:38px;}.pl-q{flex-basis:100%;}.pl-bar label{flex:1 1 40%;min-width:0;}.pl-bar label .pl-inp{flex:1;min-width:0;width:100%;padding:0 6px;font-size:14px!important;}.pl-facts{gap:24px;}.pl-head h2{font-size:15px;}',
+      '.pl-th{display:none;}.pl-tr{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;gap:2px 12px;padding:10px 14px;}.pl-p{grid-column:1;grid-row:1/span 2;}.pl-in,.pl-out{grid-column:2;grid-row:1;}.pl-b{grid-column:2;grid-row:2;font-size:11.5px;color:var(--text2);}.pl-b::before{content:"Bal ";}.pl-e{display:none;}.pl-d{grid-column:1;grid-row:3;font-size:11.5px;}.pl-mode{grid-column:2;grid-row:3;font-size:11.5px;text-align:right;}.pl-out:not(.pl-e)::before{content:"\\2212 ";}.pl-in:not(.pl-e)::before{content:"+ ";}.pl-tf .pl-out{grid-row:2;}.pl-tf .pl-b{grid-row:3;}.pl-k{display:block;margin-left:0;}}'
+  ].join('\n');
   document.head.appendChild(st);
 })();
 function plHasMouse(){ return !!(window.matchMedia&&matchMedia('(hover:hover) and (pointer:fine)').matches); }
-// Open the floating breakup towards the left when the card is near the right edge
-function plPlaceCard(el){ el.classList.toggle('pl-right',el.getBoundingClientRect().left+340>document.documentElement.clientWidth); }
+// Open the floating breakup towards the left when the figure is near the right edge
+function plPlaceCard(el){ el.classList.toggle('pl-right',el.getBoundingClientRect().left+350>document.documentElement.clientWidth); }
 function plToggleCard(key){
   if(plHasMouse()) return;   // already showing on mouse-over
   var o=PL_STATE.openCards=PL_STATE.openCards||{}; o[key]=!o[key];
