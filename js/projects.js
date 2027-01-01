@@ -17995,16 +17995,16 @@ function projLedgerRender(){
   var some=function(L){ return L.filter(function(l){ return l[1]; }); };
   var cards={
     gross:{label:'Gross paid',total:d.gout,parts:[['Made up of',plGrossSplit(d)],['Where it went',plGrossWent(d)]]},
-    net:{label:'Net paid',total:d.tout,sub:'To parties and expenses',parts:[['Paid through',plPaidSplit(d)]]},
+    net:{label:'Net paid',total:d.tout,tone:'c-out',sub:'To parties and expenses',parts:[['Paid through',plPaidSplit(d)]]},
     profit:{label:'Profit so far',total:pf.total,tone:tone(pf.total),sub:'Without GST',parts:[['From clients',pf.income],['To parties and expenses',pf.cost],['Profit = income \u2212 cost',[['Profit so far',pf.total]]]],note:'Only entries in this ledger. Bills with no payment yet, penalties and company overheads are not included.'}
   };
   if(op){
     var bl=function(o){ return 'Unpaid bills'+(o.count?' ('+o.count+')':''); };
     var extra=function(L){ L=some(L); return L.length?[['Not counted above, for your information',L]]:[]; };
     var net=op.come.total-op.pay.total;
-    cards.come={label:'Still to come',total:op.come.total,parts:[['From clients',[[bl(op.come),op.come.bills],['Retention / deposit held by clients',op.come.held]]]].concat(extra([['Advances not yet adjusted in bills',op.come.adv],['TDS cut by clients (tax credit)',op.come.tds],['Other cuts by clients',op.come.cuts]])),note:'Includes GST. Work done but not yet billed is not included.'};
-    cards.pay={label:'Still to be paid',total:op.pay.total,parts:[['To parties',[[bl(op.pay),op.pay.bills],['Retention / deposit you are holding',op.pay.held]]]].concat(extra([['Advances not yet adjusted in bills',op.pay.adv],['TDS deducted (goes to government)',op.pay.tds],['Other cuts from parties',op.pay.cuts]])),note:'Includes GST. Work done by parties but not yet billed is not included.'};
-    cards.still={label:'Net still',total:net,strong:1,tone:tone(net),parts:[['Still to come \u2212 still to be paid',[['Still to come',op.come.total],['Less: still to be paid',-op.pay.total],['Net still',net]]]]};
+    cards.come={label:'Still to come',tone:op.come.total?'c-in':'',total:op.come.total,parts:[['From clients',[[bl(op.come),op.come.bills],['Retention / deposit held by clients',op.come.held]]]].concat(extra([['Advances not yet adjusted in bills',op.come.adv],['TDS cut by clients (tax credit)',op.come.tds],['Other cuts by clients',op.come.cuts]])),note:'Includes GST. Work done but not yet billed is not included.'};
+    cards.pay={label:'Still to be paid',tone:op.pay.total?'c-out':'',total:op.pay.total,parts:[['To parties',[[bl(op.pay),op.pay.bills],['Retention / deposit you are holding',op.pay.held]]]].concat(extra([['Advances not yet adjusted in bills',op.pay.adv],['TDS deducted (goes to government)',op.pay.tds],['Other cuts from parties',op.pay.cuts]])),note:'Includes GST. Work done by parties but not yet billed is not included.'};
+    cards.still={label:'Net still',total:net,strong:1,tone:net<0?'pl-neg':'c-bal',parts:[['Still to come \u2212 still to be paid',[['Still to come',op.come.total],['Less: still to be paid',-op.pay.total],['Net still',net]]]]};
   }
   var fold=function(key,kind){
     var C=cards[key], open=!!(S.openCards||{})[key];
@@ -18024,7 +18024,7 @@ function projLedgerRender(){
       (rest?line(Math.abs(rest)<5?'Round-off':(rest>0?'Less: unpaid bill balance':'Paid above bill amount'),-rest):'')+
       line(netLabel,netAmt,1);
   };
-  var panel=function(t,sub,body){ return '<section class="pl-panel"><h3>'+t+(sub?'<small>'+sub+'</small>':'')+'</h3>'+body+'</section>'; };
+  var panel=function(c,t,sub,body){ return '<section class="pl-panel '+c+'"><h3>'+t+(sub?'<small>'+sub+'</small>':'')+'</h3>'+body+'</section>'; };
 
   // ── Heading ──
   var p=S.proj||{}, st=PROJ_STATUS_MAP[p.status]||{label:p.status||'Active',col:'#1565C0'};
@@ -18061,13 +18061,13 @@ function projLedgerRender(){
       (filtered?'<button type="button" class="pl-btn" onclick="PL_STATE.from=\'\';PL_STATE.to=\'\';PL_STATE.q=\'\';PL_STATE.kind=\'all\';projLedgerRender()">Clear</button>':'')+
       '<span class="pl-exp"><button type="button" class="pl-btn" onclick="projLedgerExport(\'csv\')">Excel</button><button type="button" class="pl-btn" onclick="projLedgerExport(\'pdf\')">PDF</button></span>'+
     '</div>'+
-    '<div class="pl-kpis">'+kpi('Net received',d.tin,'','From clients')+fold('net','pl-kpi')+
-      kpi('Net (closing)',d.closing,d.closing<0?'pl-neg':'',S.from?'Includes opening '+f(d.opening):'Received \u2212 paid')+
+    '<div class="pl-kpis">'+kpi('Net received',d.tin,'c-in','From clients')+fold('net','pl-kpi')+
+      kpi('Net (closing)',d.closing,d.closing<0?'pl-neg':'c-bal',S.from?'Includes opening '+f(d.opening):'Received \u2212 paid')+
       (S.kind==='all'?fold('profit','pl-kpi'):'')+'</div>'+
     '<div class="pl-panels">'+
-      panel('Received','from clients',side('in',d.bin,d.gin,d.tin,line('Gross received',d.gin,1),'Net received','TDS cut by clients'))+
-      panel('Paid','to parties and expenses',side('out',d.bout,d.gout,d.tout,fold('gross','pl-row pl-strong'),'Net paid','TDS deducted'))+
-      (op?panel('Still open today','all dates',fold('come','pl-row')+fold('pay','pl-row')+fold('still','pl-row')):'')+
+      panel('p-in','Received','from clients',side('in',d.bin,d.gin,d.tin,line('Gross received',d.gin,1),'Net received','TDS cut by clients'))+
+      panel('p-out','Paid','to parties and expenses',side('out',d.bout,d.gout,d.tout,fold('gross','pl-row pl-strong'),'Net paid','TDS deducted'))+
+      (op?panel('p-bal','Still open today','all dates',fold('come','pl-row')+fold('pay','pl-row')+fold('still','pl-row')):'')+
     '</div>'+
     '<section class="pl-tbl"><h3>Entries<small>'+d.rows.length+(d.rows.length===1?' entry':' entries')+'</small></h3>'+
       (body?'<div class="pl-tr pl-th"><div>Date</div><div>Particulars</div><div>Mode</div><div class="pl-n">Gross</div><div class="pl-n">Received</div><div class="pl-n">Paid</div><div class="pl-n">Balance</div></div>'+body+
@@ -18087,6 +18087,12 @@ function projLedgerRender(){
   var st=document.createElement('style');
   st.textContent=[
     '.pl{font-size:13px;color:var(--text);font-variant-numeric:tabular-nums;padding:2px 2px 20px;}',
+    // One meaning per colour: green = received, red = paid, blue = balance
+    '.pl{--c-in:#2E7D32;--c-out:#C62828;--c-bal:#1565C0;--t-in:#EAF5EB;--t-out:#FCEDED;--t-bal:#E8F1FB;}',
+    'body.dash-dark .pl{--c-in:#81C784;--c-out:#EF9A9A;--c-bal:#90CAF9;--t-in:rgba(129,199,132,.13);--t-out:rgba(239,154,154,.13);--t-bal:rgba(144,202,249,.13);}',
+    '.pl .c-in{color:var(--c-in);}.pl .c-out{color:var(--c-out);}.pl .c-bal{color:var(--c-bal);}',
+    '.pl-panel.p-in h3{background:var(--t-in);color:var(--c-in);}.pl-panel.p-out h3{background:var(--t-out);color:var(--c-out);}.pl-panel.p-bal h3{background:var(--t-bal);color:var(--c-bal);}.pl-panel h3{border-radius:9px 9px 0 0;}',
+    '.p-in>.pl-strong:last-child>.pl-v{color:var(--c-in);}.p-out>.pl-strong:last-child>.pl-v{color:var(--c-out);}',
     '.pl h2,.pl h3,.pl p{margin:0;}',
     '.pl-head{display:flex;gap:16px 32px;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px;}',
     '.pl-ht{flex:1 1 320px;min-width:0;}.pl-head h2{font-size:17px;font-weight:800;line-height:1.35;margin:3px 0;max-width:75ch;text-wrap:balance;}.pl-head p{font-size:12px;color:var(--text2);}',
@@ -18095,13 +18101,13 @@ function projLedgerRender(){
     '.pl-bar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:12px;}',
     '.pl-inp{height:34px;box-sizing:border-box;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:var(--card-bg);color:var(--text);font:600 12.5px Nunito,sans-serif!important;}.pl-q{flex:1 1 200px;min-width:0;}',
     '.pl-bar label{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:6px;}',
-    '.pl-seg{display:flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;background:var(--card-bg);}.pl-seg button{height:32px;padding:0 12px;border:0;background:none;color:var(--text2);font:700 12px Nunito,sans-serif;cursor:pointer;}.pl-seg .on{background:#111827;color:#fff;}',
+    '.pl-seg{display:flex;border:1px solid var(--border);border-radius:7px;overflow:hidden;background:var(--card-bg);}.pl-seg button{height:32px;padding:0 12px;border:0;background:none;color:var(--text2);font:700 12px Nunito,sans-serif;cursor:pointer;}.pl .pl-seg .on{background:#1565C0;color:#fff;}',
     '.pl-btn{height:34px;padding:0 13px;border:1px solid var(--border);border-radius:7px;background:var(--card-bg);color:var(--text);font:700 12px Nunito,sans-serif;cursor:pointer;}.pl-btn:hover{border-color:var(--text3);}.pl-exp{display:flex;gap:6px;margin-left:auto;}',
     '.pl button:focus-visible,.pl-inp:focus-visible,.pl summary:focus-visible{outline:2px solid #1565C0;outline-offset:1px;}',
     '.pl-kpis{display:flex;background:var(--card-bg);border:1px solid var(--border);border-radius:10px;margin-bottom:12px;}',
     '.pl-kpi{flex:1 1 0;min-width:0;padding:13px 16px 12px;border-left:1px solid var(--border)!important;}.pl-kpi:first-child{border-left:0!important;}',
     '.pl-kpi .pl-l,.pl-kpi .pl-v,.pl-kpi .pl-s{display:block;}.pl-kpi .pl-l{font-size:12px;font-weight:700;color:var(--text2);}.pl-kpi>.pl-v{font-size:20px;font-weight:800;line-height:1.4;white-space:nowrap;}.pl-s{font-size:11px;color:var(--text2);}',
-    '.pl-pos{color:#2E7D32;}.pl-neg{color:#C62828;}',
+    '.pl .pl-pos{color:var(--c-in);}.pl .pl-neg{color:var(--c-out);}',
     '.pl-panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start;margin-bottom:12px;}',
     '.pl-panel,.pl-tbl{background:var(--card-bg);border:1px solid var(--border);border-radius:10px;}.pl-panel{padding-bottom:5px;}',
     '.pl h3{font-size:13px;font-weight:800;padding:11px 16px 9px;border-bottom:1px solid var(--border);}.pl h3 small{font-size:11.5px;font-weight:600;color:var(--text2);margin-left:6px;}',
@@ -18115,9 +18121,9 @@ function projLedgerRender(){
     '@media (hover:hover) and (pointer:fine){.pl-row.pl-fold:hover{background:var(--bg);}.pl-fold:hover .pl-fold-b,.pl-fold:focus-visible .pl-fold-b{display:block;position:absolute;z-index:30;top:100%;left:0;width:330px;max-width:80vw;box-sizing:border-box;cursor:default;background:var(--card-bg);border:1px solid var(--border);border-radius:10px;padding:4px 14px 12px;box-shadow:0 10px 28px rgba(0,0,0,.18);}.pl-fold.pl-right .pl-fold-b{left:auto!important;right:0;}.pl-fold-b .pl-fold-t:first-child{border-top:0;margin-top:2px;}}',
     '.pl-tr{display:grid;grid-template-columns:82px minmax(160px,1fr) 104px repeat(4,minmax(96px,122px));gap:0 12px;padding:9px 16px;border-bottom:1px solid var(--border);font-size:12.5px;align-items:start;}.pl-tr:last-child{border-bottom:0;}',
     '.pl-th{font-size:11.5px;font-weight:700;color:var(--text2);background:var(--bg);padding:7px 16px;}.pl-tf{font-weight:800;background:var(--bg);border-radius:0 0 10px 10px;}',
-    '.pl-n{text-align:right;white-space:nowrap;}.pl-in{color:#2E7D32;font-weight:700;}.pl-out{font-weight:700;}.pl-g,.pl-d,.pl-mode{color:var(--text2);}.pl-b{font-weight:600;}.pl-tf .pl-b{font-weight:800;}',
+    '.pl-n{text-align:right;white-space:nowrap;}.pl-in{color:var(--c-in);font-weight:700;}.pl-out{color:var(--c-out);font-weight:700;}.pl-g,.pl-d,.pl-mode{color:var(--text2);}.pl-b{font-weight:600;}.pl-tf .pl-b{font-weight:800;}',
     '.pl-p{min-width:0;overflow-wrap:anywhere;}.pl-k{color:var(--text2);margin-left:8px;font-size:12px;}.pl-m{color:var(--text2);font-size:11.5px;margin-top:2px;}.pl-pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
-    '.pl-bk{margin-top:3px;max-width:330px;}.pl-bk summary{cursor:pointer;font-size:11.5px;font-weight:700;color:#1565C0;width:max-content;}.pl-bk[open]{padding-bottom:4px;}.pl-bt{border-top:1px solid var(--border);padding-top:4px;}',
+    '.pl-bk{margin-top:3px;max-width:330px;}.pl-bk summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--c-bal);width:max-content;}.pl-bk[open]{padding-bottom:4px;}.pl-bt{border-top:1px solid var(--border);padding-top:4px;}',
     '.pl-empty{padding:28px 16px;text-align:center;color:var(--text2);}.pl-foot{font-size:11.5px;color:var(--text2);margin-top:10px!important;max-width:90ch;}',
     '@media(max-width:1000px){.pl-panels{grid-template-columns:repeat(2,minmax(0,1fr));}.pl-kpi>.pl-v{font-size:17px;}.pl-tr{grid-template-columns:78px minmax(130px,1fr) 88px repeat(3,minmax(88px,112px));}.pl-g,.pl-th>:nth-child(4){display:none;}}',
     '@media(max-width:700px){.pl-panels{grid-template-columns:minmax(0,1fr);}.pl-kpis{flex-wrap:wrap;}.pl-kpi{flex:1 0 50%;box-sizing:border-box;padding:11px 12px;}.pl-kpi:nth-child(odd){border-left:0!important;}.pl-kpi:nth-child(n+3){border-top:1px solid var(--border)!important;}.pl-kpi>.pl-v{font-size:16px;}',
