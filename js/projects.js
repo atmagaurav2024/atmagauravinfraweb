@@ -292,7 +292,7 @@ function projSelectAndGo(projId){
   // A project opens on its Ledger, with no dates or search left over from another project
   PROJ_MOD_TAB = 'ledger';
   PROJ_MOD_SUB = 'boq';
-  PL_STATE.from=''; PL_STATE.to=''; PL_STATE.q=''; PL_STATE.kind='all';
+  PL_STATE.from=''; PL_STATE.to=''; PL_STATE.q=''; PL_STATE.kind='all'; PL_STATE.sort='date-desc';
   projModRenderNav();
   projModLoadTab();
 }
@@ -17732,6 +17732,24 @@ function plGrossWent(d){
 function plPaidSplit(d){
   return [['Bank (transfer, UPI, cheque)',d.paid.bank],['Cash',d.paid.cash],['Petty cash',d.paid.petty],['Mode not entered',d.paid.unset]].filter(function(l,i){return i===0||l[1];});
 }
+// Order of the entries on screen. Each row keeps its own running balance, which is always worked out oldest to latest.
+function plSorted(rows){
+  var p=String(PL_STATE.sort||'date-desc').split('-'), dir=p[1]==='asc'?1:-1;
+  var val={gross:function(r){return r.gross||r.inAmt||r.outAmt;},received:function(r){return r.inAmt;},paid:function(r){return r.outAmt;}}[p[0]];
+  var L=rows.map(function(r,i){ return {r:r,i:i,v:val?val(r):0}; });   // rows arrive oldest first
+  L.sort(function(a,b){
+    if(!val) return dir*(a.i-b.i);
+    if(!a.v!==!b.v) return a.v?-1:1;        // entries without this amount always go last
+    return dir*(a.v-b.v)||(b.i-a.i);        // same amount: latest first
+  });
+  return L.map(function(x){ return x.r; });
+}
+function plSortBy(key){
+  var cur=String(PL_STATE.sort||'date-desc').split('-');
+  PL_STATE.sort=key+'-'+(cur[0]===key&&cur[1]==='desc'?'asc':'desc');
+  projLedgerRender();
+  var b=document.getElementById('pl-sort-'+key); if(b) b.focus({preventScroll:true});
+}
 function plMoney(n){ n=Math.round((Number(n)||0)*100)/100; return (n<0?'\u2212':'')+'\u20b9'+Math.abs(n).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function projLedgerRender(){
   var el=document.getElementById('ledger-content'); if(!el) return;
@@ -17784,7 +17802,15 @@ function projLedgerRender(){
       '<div class="pl-facts">'+fact('Project value',p.contract_value?'\u20b9'+Number(p.contract_value).toLocaleString('en-IN'):'')+fact('Completion',p.completion_date?fd(p.completion_date):'')+'</div></header>';
 
   // ── Entries ──
-  var body=d.rows.map(function(r){
+  var sort=String(S.sort||'date-desc').split('-');
+  var th=function(key,label){
+    var on=sort[0]===key, next=on&&sort[1]==='desc'?'asc':'desc', words=key==='date'?{desc:'latest first',asc:'oldest first'}:{desc:'highest first',asc:'lowest first'};
+    return '<button type="button" id="pl-sort-'+key+'" class="pl-sort'+(on?' on '+sort[1]:'')+'" title="Sort: '+words[next]+'" aria-label="'+label+(on?', sorted '+words[sort[1]]:'')+'. Click to sort '+words[next]+'" onclick="plSortBy(\''+key+'\')">'+label+'<i></i></button>';
+  };
+  var sortBox='<label class="pl-sortbox">Sort by <select class="pl-inp" onchange="PL_STATE.sort=this.value;projLedgerRender()">'+
+    [['date-desc','Date: latest first'],['date-asc','Date: oldest first'],['gross-desc','Gross: highest first'],['gross-asc','Gross: lowest first'],['received-desc','Received: highest first'],['received-asc','Received: lowest first'],['paid-desc','Paid: highest first'],['paid-asc','Paid: lowest first']]
+    .map(function(o){ return '<option value="'+o[0]+'"'+(sort.join('-')===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select></label>';
+  var body=plSorted(d.rows).map(function(r){
     var amt=r.inAmt||r.outAmt, who=r.party||r.label;
     return '<div class="pl-tr">'+
       '<div class="pl-d">'+fd(r.date)+'</div>'+
@@ -17818,8 +17844,8 @@ function projLedgerRender(){
       panel('p-out','Paid','to parties and expenses',side('out',d.bout,d.gout,d.tout,fold('gross','pl-row pl-strong'),'Net paid','TDS deducted'))+
       (op?panel('p-bal','Outstanding','as on date',fold('come','pl-row')+fold('pay','pl-row')+fold('still','pl-row')):'')+
     '</div>'+
-    '<section class="pl-tbl"><h3>Entries<small>'+d.rows.length+(d.rows.length===1?' entry':' entries')+'</small></h3>'+
-      (body?'<div class="pl-tr pl-th"><div>Date</div><div>Particulars</div><div>Mode</div><div class="pl-n">Gross</div><div class="pl-n">Received</div><div class="pl-n">Paid</div><div class="pl-n">Balance</div></div>'+body+
+    '<section class="pl-tbl"><div class="pl-hd"><h3>Entries<small>'+d.rows.length+(d.rows.length===1?' entry':' entries')+'</small></h3>'+(body?sortBox:'')+'</div>'+
+      (body?'<div class="pl-tr pl-th"><div>'+th('date','Date')+'</div><div>Particulars</div><div>Mode</div><div class="pl-n">'+th('gross','Gross')+'</div><div class="pl-n">'+th('received','Received')+'</div><div class="pl-n">'+th('paid','Paid')+'</div><div class="pl-n">Balance</div></div>'+body+
         '<div class="pl-tr pl-tf"><div class="pl-d"></div><div class="pl-p"><b>Total</b></div><div class="pl-mode"></div><div class="pl-n pl-g"></div><div class="pl-n pl-in">'+f(d.tin)+'</div><div class="pl-n pl-out">'+f(d.tout)+'</div><div class="pl-n pl-b">'+f(d.closing)+'</div></div>'
       :'<div class="pl-empty">'+(filtered?'No entries match these filters.':'No receipts or payments entered yet.')+'</div>')+
     '</section>'+
@@ -17874,10 +17900,11 @@ function projLedgerRender(){
     '.pl-p{min-width:0;overflow-wrap:anywhere;}.pl-k{color:var(--text2);margin-left:8px;font-size:12px;}.pl-m{color:var(--text2);font-size:11.5px;margin-top:2px;}.pl-pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.pl-bk{margin-top:3px;max-width:330px;}.pl-bk summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--c-bal);width:max-content;}.pl-bk[open]{padding-bottom:4px;}.pl-bt{border-top:1px solid var(--border);padding-top:4px;}',
     '.pl-empty{padding:28px 16px;text-align:center;color:var(--text2);}.pl-foot{font-size:11.5px;color:var(--text2);margin-top:10px!important;max-width:90ch;}',
+    '.pl-sort{border:0;background:none;padding:2px 0;margin:-2px 0;font:inherit;color:inherit;cursor:pointer;white-space:nowrap;}.pl-sort:hover,.pl-sort.on{color:var(--c-bal);}.pl-sort i{display:inline-block;margin-left:5px;border:4px solid transparent;border-top-color:currentColor;border-bottom:0;vertical-align:2px;opacity:.35;}.pl-sort.on i{opacity:1;}.pl-sort.asc i{transform:rotate(180deg);}.pl-sortbox{display:none;}',
     // Tabs, lists, figures and the sales bill form (Sales, Other Expenses)
     '.pl-tabs{display:flex;align-items:center;gap:2px;border-bottom:1px solid var(--border);margin-bottom:12px;overflow-x:auto;scrollbar-width:none;}.pl-tabs>button{flex:none;border:0;background:none;padding:10px 14px;font:700 13px Nunito,sans-serif;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;}.pl-tabs>.on{color:var(--c-bal);border-bottom-color:var(--c-bal);}.pl-tabs .pl-exp{padding:0 2px 6px 12px;}',
     '.pl>.pl-panel,#otherexp-body>.pl-panel{margin-bottom:12px;padding-bottom:0;}.pl-btn.sm{height:28px;padding:0 10px;font-size:11.5px;}.pl .pl-btn.pri{background:#1565C0;border-color:#1565C0;color:#fff;}.pl-x{width:28px;height:28px;border:0;background:none;color:var(--c-out);font-size:17px;line-height:1;cursor:pointer;border-radius:6px;flex:none;}.pl-x:hover{background:var(--t-out);}',
-    '.pl-hd{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 16px;border-bottom:1px solid var(--border);border-radius:9px 9px 0 0;}.pl .pl-panel .pl-hd h3{background:none;border:0;padding:0;flex:1 1 auto;}.pl-hd:last-child{border-bottom:0;border-radius:9px;}.pl-panel.p-in>.pl-hd{background:var(--t-in);}.pl-panel.p-out>.pl-hd{background:var(--t-out);}.pl-panel.p-bal>.pl-hd{background:var(--t-bal);}',
+    '.pl-hd{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 16px;border-bottom:1px solid var(--border);border-radius:9px 9px 0 0;}.pl .pl-panel .pl-hd h3,.pl .pl-tbl .pl-hd h3{background:none;border:0;padding:0;flex:1 1 auto;}.pl-hd:last-child{border-bottom:0;border-radius:9px;}.pl-panel.p-in>.pl-hd{background:var(--t-in);}.pl-panel.p-out>.pl-hd{background:var(--t-out);}.pl-panel.p-bal>.pl-hd{background:var(--t-bal);}',
     '.pl-ha,.pl-acts{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;}.pl-acts{gap:5px;}.pl-ha label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);}#sl-ref{width:130px;}.pl-click{cursor:pointer;}.pl-mini{font-size:11px;color:var(--text2);text-align:right;}.pl-mini b{display:block;font-size:13.5px;color:var(--text);white-space:nowrap;}.pl .pl-mini b.c-in{color:var(--c-in);}.pl .pl-mini b.c-out{color:var(--c-out);}',
     '.pl-chev{width:20px;height:20px;border:0;background:none;padding:0;cursor:pointer;flex:none;}.pl-chev::before{content:"";display:block;width:6px;height:6px;margin:auto;border:solid var(--text2);border-width:0 2px 2px 0;transform:rotate(-45deg);}.pl-chev[aria-expanded=true]::before{transform:rotate(45deg);}',
     '.pl-figs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-bottom:1px solid var(--border);}.pl-figs>div{padding:10px 16px;border-left:1px solid var(--border);}.pl-figs>div:first-child{border-left:0;}.pl-figs span{display:block;font-size:11.5px;color:var(--text2);}.pl-figs b{font-size:15px;font-weight:800;overflow-wrap:anywhere;}.pl .pl-pnote{font-size:11.5px;color:var(--text2);padding:9px 16px;}',
@@ -17887,7 +17914,7 @@ function projLedgerRender(){
     '.sl-it{display:flex;gap:10px;align-items:flex-start;cursor:pointer;}.pl input[type=checkbox]{width:16px;height:16px;accent-color:#1565C0;flex:none;margin:1px 0 0;}.sl-qty-inp,.ca-adj-amt-inp{width:92px;text-align:right;}.ca-adj-amt-inp{width:130px;}.sl-advamt{text-align:right;}.sl-advamt small{display:block;font-size:11px;color:var(--text2);margin-top:2px;}',
     '.sl-tbl+.pl-row,.sl-adj+.pl-row{border-top:1px solid var(--border);padding-top:9px;padding-bottom:9px;}.sl-adj{padding:9px 16px;border-top:1px solid var(--border);}.sl-adjh{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}.sl-adjh span{font-size:12.5px;color:var(--text2);margin-right:auto;}.sl-adj>div:last-child:not(:empty){margin-top:8px;}.pl .sl-big{background:var(--bg);}.pl .sl-big .pl-v{font-size:17px;color:var(--c-bal);}.sl-foot{padding:10px 16px;text-align:right;}.pl-sum{max-width:420px;margin-left:auto;padding:6px 0;}',
     '.pl .finp{height:34px;padding:0 10px;border:1px solid var(--border);border-radius:7px;background:var(--card-bg);font-size:12.5px!important;}',
-    '@media(max-width:1000px){.pl-panels{grid-template-columns:repeat(2,minmax(0,1fr));}.pl-kpi>.pl-v{font-size:17px;}.pl-tr{grid-template-columns:78px minmax(130px,1fr) 88px repeat(3,minmax(88px,112px));}.pl-g,.pl-th>:nth-child(4){display:none;}}',
+    '@media(max-width:1000px){.pl-sortbox{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);margin-left:auto;}.pl-panels{grid-template-columns:repeat(2,minmax(0,1fr));}.pl-kpi>.pl-v{font-size:17px;}.pl-tr{grid-template-columns:78px minmax(130px,1fr) 88px repeat(3,minmax(88px,112px));}.pl-g,.pl-th>:nth-child(4){display:none;}}',
     '@media(max-width:700px){.pl-panels{grid-template-columns:minmax(0,1fr);}.pl-kpis{flex-wrap:wrap;}.pl-kpi{flex:1 0 50%;box-sizing:border-box;padding:11px 12px;}.pl-kpi:nth-child(odd){border-left:0!important;}.pl-kpi:nth-child(n+3){border-top:1px solid var(--border)!important;}.pl-kpi>.pl-v{font-size:16px;}',
       '.pl-inp{font-size:16px!important;height:38px;}.pl-q{flex-basis:100%;}.pl-bar label{flex:1 1 40%;min-width:0;}.pl-bar label .pl-inp{flex:1;min-width:0;width:100%;padding:0 6px;font-size:14px!important;}.pl-facts{gap:24px;}.pl-head h2{font-size:15px;}',
       '.pl .finp{font-size:16px!important;height:38px;}.pl-figs>div{padding:9px 12px;}.pl-figs b{font-size:13px;}.pl-hd,.pl-li{padding-left:14px;padding-right:14px;}.pl-li{flex-wrap:wrap;}.pl-li>.pl-d{flex-basis:100%;font-size:11.5px;}.pl-acts{margin-left:auto;}.pl-li>.pl-acts{flex-basis:100%;justify-content:flex-end;}.pl .bl-add-row,.pl .bl-ded-row,.pl .bl-gst-row{grid-template-columns:1fr 1fr 30px!important;}.pl .bl-add-head,.pl .bl-ded-head,.pl .bl-gst-head{grid-column:1/-1;}.pl-ha:not(:empty){flex:1 1 auto;justify-content:flex-end;}.pl-hd.pl-click h3{flex:1 1 60%;}.pl-hd.pl-click .pl-ha{flex-basis:100%;justify-content:space-between;}',
