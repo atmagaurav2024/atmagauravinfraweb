@@ -2641,6 +2641,17 @@ body.dash-dark #app-dashboard .dt-greeting{color:#F1F5F9;}
     <div class="card" style="padding:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <div>
+          <div style="font-size:14px;font-weight:800;">&#127959; Project Overhead Heads</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:2px;">Heads for Project Overhead payments (Bills &amp; Payments and Other Expenses), and the account each one posts to</div>
+        </div>
+        <button class="btn btn-navy btn-sm" onclick="addCategory('overheadhead')">+ Add</button>
+      </div>
+      <div id="overheadhead-cats"></div>
+    </div>
+
+    <div class="card" style="padding:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div>
           <div style="font-size:14px;font-weight:800;">&#129309; Party Types</div>
           <div style="font-size:11px;color:var(--text3);margin-top:2px;">Extra party types for allotments, added to the built-in ones (Subcontractor, Vendor, Labour Contractor, Labour, Machinery, Design Consultant). Each one picks which list its party names come from.</div>
         </div>
@@ -7934,7 +7945,7 @@ var CAT_QUICK_TYPE=null, CAT_QUICK_TARGET=null;
 var CAT_TYPE_LABELS={vendor:'Vendor Categories',material:'Material Categories',
   sc:'Subcontractor Trades',uom:'Units of Measurement',role:'Roles',
   dept:'Departments',labour:'Labour Types',resource:'Resource Types',
-  leave:'Leave Types',pettycash:'Petty Cash Categories'};
+  leave:'Leave Types',pettycash:'Petty Cash Categories',overheadhead:'Project Overhead Heads'};
 
 function catOpenQuickEdit(type, targetSelectId){
   CAT_QUICK_TYPE=type; CAT_QUICK_TARGET=targetSelectId||null;
@@ -7969,13 +7980,13 @@ function catRenderQuickEdit(){
         return '<div style="display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--border);">'+
           '<div style="width:30px;height:30px;border-radius:8px;background:'+(c.color||'#37474F')+'20;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;">'+(c.icon||'&#128278;')+'</div>'+
           '<div style="flex:1;min-width:0;"><div style="font-size:12.5px;font-weight:700;'+(c.active?'':'text-decoration:line-through;opacity:.5;')+'">'+c.name+'</div>'+
-          (c.desc?'<div style="font-size:10px;color:var(--text3);">'+c.desc+'</div>':'')+'</div>'+
+          (type==='overheadhead'?'<div style="font-size:10px;color:var(--text3);margin-top:2px;">'+ohpHeadDesc(c,i)+'</div>':c.desc?'<div style="font-size:10px;color:var(--text3);">'+c.desc+'</div>':'')+'</div>'+
           (c.builtin?'<span style="font-size:9.5px;font-weight:800;color:var(--text3);">Built-in</span>':'')+
           (c.builtin?'':'')+
           '<div onclick="catQuickToggle('+i+')" title="'+(c.active?'Active':'Inactive')+'" style="width:36px;height:20px;border-radius:10px;background:'+(c.active?'var(--green)':'#CBD5E1')+';position:relative;cursor:pointer;flex-shrink:0;">'+
             '<div style="position:absolute;top:2px;'+(c.active?'right:2px':'left:2px')+';width:16px;height:16px;border-radius:50%;background:white;"></div></div>'+
         '</div>';
-      }).join('') : '<div style="padding:24px;text-align:center;color:var(--text3);font-size:12px;">Nothing in this list yet</div>')+
+      }).join('') : type==='overheadhead'?ohpEmptyHtml():'<div style="padding:24px;text-align:center;color:var(--text3);font-size:12px;">Nothing in this list yet</div>')+
     '</div>'+
     '<div style="padding:12px 14px;border-top:1px solid var(--border);text-align:right;">'+
       '<button onclick="catCloseQuickEdit()" style="background:var(--navy);color:white;border:none;border-radius:8px;padding:8px 18px;font-size:12px;font-weight:800;cursor:pointer;font-family:Nunito,sans-serif;">Done</button>'+
@@ -7992,10 +8003,11 @@ async function catQuickAdd(){
     toast('Already in the list','warning'); return;
   }
   if(!CAT_DATA[type]) CAT_DATA[type]=[];
-  CAT_DATA[type].push({id:type+'-'+Date.now(),icon:'&#128278;',name:name,desc:'',color:'#37474F',count:0,active:true});
+  var item={id:type+'-'+Date.now(),icon:'&#128278;',name:name,desc:'',color:'#37474F',count:0,active:true};
+  CAT_DATA[type].push(item);
   if(el) el.value='';
   catRenderQuickEdit();
-  try{ await sbInsert('categories',{type:type,name:name,icon:'',description:'',color:'#37474F',active:true}); }
+  try{ var r=await sbInsert('categories',{type:type,name:name,icon:'',description:'',color:'#37474F',active:true}); if(r&&r[0]) item.id=r[0].id; }
   catch(e){ console.warn('category not saved', e); toast('Added, but could not save: '+e.message,'warning'); }
 }
 
@@ -20516,8 +20528,8 @@ function annDownloadPDF(){
 
 
 </script>
-<script src="js/registry.js?v=20270101r"></script>
-<script src="js/employee.js?v=20270101r"></script>
-<script src="js/projects.js?v=20270101r"></script>
-<script src="js/finance.js?v=20270101r"></script>
+<script src="js/registry.js?v=20270101s"></script>
+<script src="js/employee.js?v=20270101s"></script>
+<script src="js/projects.js?v=20270101s"></script>
+<script src="js/finance.js?v=20270101s"></script>
 </html>

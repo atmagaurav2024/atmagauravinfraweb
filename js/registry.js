@@ -14,7 +14,7 @@ var ROLE_IC={admin:'&#128084;',pm:'&#127959;',engineer:'&#9881;&#65039;',qhse:'&
 var CAT_DATA={
   // No built-in defaults: every list starts empty and is built by the company
   // in Master Registry.
-  vendor:[], material:[], sc:[], role:[], dept:[], uom:[], labour:[], resource:[], leave:[], pettycash:[], partytype:[], pdfsign:[]
+  vendor:[], material:[], sc:[], role:[], dept:[], uom:[], labour:[], resource:[], leave:[], pettycash:[], partytype:[], pdfsign:[], overheadhead:[]
 };
 
 // Built-in units: always present, can't be duplicated, deleted or disabled. Extra units can be added/removed.
@@ -42,7 +42,7 @@ function catBuiltinMerge(list,BUILTIN,kind,icon){
 CAT_DATA.uom=uomMerge(CAT_DATA.uom);
 CAT_DATA.resource=rescatMerge(CAT_DATA.resource);
 CAT_DATA.leave=leaveMerge(CAT_DATA.leave);
-var catSectionMap={vendor:'vendor-cats',material:'material-cats',sc:'sc-cats',uom:'uom-cats',role:'role-cats',dept:'dept-cats',labour:'labour-cats',resource:'resource-cats',leave:'leave-cats',pettycash:'pettycash-cats',partytype:'partytype-cats',pdfsign:'pdfsign-cats'};
+var catSectionMap={vendor:'vendor-cats',material:'material-cats',sc:'sc-cats',uom:'uom-cats',role:'role-cats',dept:'dept-cats',labour:'labour-cats',resource:'resource-cats',leave:'leave-cats',pettycash:'pettycash-cats',partytype:'partytype-cats',pdfsign:'pdfsign-cats',overheadhead:'overheadhead-cats'};
 
 function catKey(name){ return (name||'').toLowerCase().trim(); }
 
@@ -62,6 +62,7 @@ async function initRegistry(){
   renderCatSection('pettycash','pettycash-cats');
   renderCatSection('partytype','partytype-cats');
   renderCatSection('pdfsign','pdfsign-cats');
+  renderCatSection('overheadhead','overheadhead-cats');
   loadAllData();
 }
 
@@ -380,12 +381,13 @@ function rebuildPills(type,containerId,activeColor,filterFn){
 
 function renderCatSection(type,containerId){
   var cats=CAT_DATA[type]||[]; var el=document.getElementById(containerId); if(!el)return;
+  if(type==='overheadhead'&&!cats.length){ el.innerHTML=ohpEmptyHtml(); return; }
   el.innerHTML=cats.map(function(c,i){
     return '<div style="display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--border);">' +
       '<div style="width:38px;height:38px;border-radius:10px;background:'+c.color+'20;border:1px solid '+c.color+'40;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;">'+c.icon+'</div>' +
-      '<div style="flex:1;"><div style="font-size:13px;font-weight:800;">'+c.name+'</div><div style="font-size:11px;color:var(--text3);">'+(type==='partytype'&&typeof partyDescText==='function'?partyDescText(c.desc):(type==='pdfsign'&&typeof pdfSignDescText==='function'?pdfSignDescText(c.desc):c.desc))+'</div></div>' +
+      '<div style="flex:1;min-width:0;"><div style="font-size:13px;font-weight:800;">'+c.name+'</div><div style="font-size:11px;color:var(--text3);">'+(type==='overheadhead'?ohpHeadDesc(c,i):type==='partytype'&&typeof partyDescText==='function'?partyDescText(c.desc):(type==='pdfsign'&&typeof pdfSignDescText==='function'?pdfSignDescText(c.desc):c.desc))+'</div></div>' +
       (c.builtin?'<span style="font-size:10px;font-weight:800;color:var(--text3);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:3px 8px;">Built-in</span>':
-      '<div onclick="toggleCat(\''+type+'\','+i+')" style="width:40px;height:22px;border-radius:11px;background:'+(c.active?'var(--green)':'#CBD5E1')+';position:relative;cursor:pointer;">' +
+      '<div onclick="toggleCat(\''+type+'\','+i+')" style="width:40px;flex-shrink:0;height:22px;border-radius:11px;background:'+(c.active?'var(--green)':'#CBD5E1')+';position:relative;cursor:pointer;">' +
         '<div style="position:absolute;top:3px;left:'+(c.active?'21':'3')+'px;width:16px;height:16px;border-radius:50%;background:white;transition:left .2s;box-shadow:0 1px 4px rgba(0,0,0,.2);"></div>' +
       '</div>' +
       '<button onclick="deleteCat(\''+type+'\','+i+')" style="background:none;border:none;color:#C62828;cursor:pointer;font-size:18px;padding:0 2px;" title="Delete">&#215;</button>')+
@@ -414,6 +416,13 @@ async function deleteCat(type,i){
 function toggleCat(type,i){
   if(CAT_DATA[type][i]&&CAT_DATA[type][i].builtin){ toast('Built-in items cannot be disabled','warning'); return; }
   CAT_DATA[type][i].active=!CAT_DATA[type][i].active;
+  if(type!=='pdfsign'&&type!=='partytype'){   // these two save themselves below
+    var _t=CAT_DATA[type][i];
+    sbFetch('categories',{select:'id',filter:'type=eq.'+encodeURIComponent(type)+'&name=eq.'+encodeURIComponent(_t.name)}).then(function(r){
+      if(!r||!r[0]) throw new Error('not found');
+      return Promise.all(r.map(function(x){ return sbUpdate('categories',x.id,{active:_t.active}); }));
+    }).catch(function(e){ _t.active=!_t.active; renderCatSection(type,catSectionMap[type]); toast('Could not save: '+e.message,'error'); });
+  }
   if(type==='pdfsign'){ var _p=CAT_DATA[type][i]; if(_p.id&&String(_p.id).indexOf('pdfsign-')!==0) sbUpdate('categories',_p.id,{active:_p.active}).then(function(){ return pdfSignLoad(true); }).catch(function(e){console.error(e);}); }
   if(type==='partytype'){ try{ var _c=CAT_DATA[type][i]; sbFetch('categories',{select:'id',filter:'type=eq.partytype&name=eq.'+encodeURIComponent(_c.name)}).then(function(r){ if(r&&r[0]) return sbUpdate('categories',r[0].id,{active:_c.active}); }).then(function(){ return partyTypesLoad(true); }); }catch(e){} }
   renderCatSection(type,catSectionMap[type]);
@@ -425,6 +434,7 @@ function toggleCat(type,i){
 }
 
 function addCategory(type){
+  if(type==='overheadhead'){ return catOpenQuickEdit(type); }
   if(type==='partytype'){ return partyTypeAddOpen(); }
   if(type==='pdfsign'){ return pdfSignAddOpen(); }
   document.getElementById('add-title').textContent='Add Category';
@@ -455,7 +465,7 @@ async function saveNewCat(type){
   if(pillMap[type]) rebuildPills(type,pillMap[type],colorMap[type],fnMap[type]);
   closeSheet('ov-add','sh-add');
   toast(n+' added!','success');
-  try{await sbInsert('categories',{type:type,name:n,icon:icon,description:desc,color:'#37474F',active:true});}catch(e){console.warn(e);}
+  try{var _r=await sbInsert('categories',{type:type,name:n,icon:icon,description:desc,color:'#37474F',active:true});if(_r&&_r[0]) newCat.id=_r[0].id;}catch(e){console.warn(e);}
 }
 
 async function loadCategories(){

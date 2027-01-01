@@ -6447,20 +6447,55 @@ var OTHEREXP_CATS=[
 // ── Project Overhead: site-level costs not tied to a party's bill (site office rent, security, power...) ──
 // Saved in other_expenses (type 'overhead'). That table has no payee/mode/reference columns, so they are
 // kept in remarks as "Paid to: … | Mode: … | Ref: … | Note: …" and read back by ohpMeta().
-var OHP_HEADS={   // head -> expense account in Accounts
+// Heads are a custom list kept in Master Registry (categories, type 'overheadhead'); a head's description holds
+// the expense account it posts to. The account is also saved with each payment, so editing a head later
+// never changes old entries. These are only the suggestions behind "Add standard heads".
+var OHP_HEADS={
   'Site Office Rent':'4105','Site Staff Salary':'4103','Electricity & Water':'4108','Security':'4110',
   'Vehicle Hire & Fuel':'4101','Equipment Repair':'4106','Safety':'4107','Testing & Lab Charges':'4110',
   'Permissions & Licence Fees':'4110','Insurance & Bank Guarantee':'4110','Other Project Overhead':'4110'
 };
+function ohpAccounts(){ return ACC_DEFAULT_COA.filter(function(a){ return a.group==='Site Expenses'; }); }
+function ohpAccOf(code){ code=String(code||''); return ohpAccounts().some(function(a){return a.code===code;})?code:'4110'; }
+// Account picker shown on each head in Master Registry and in the Add / Edit popup
+function ohpHeadDesc(c,i){
+  return 'Posts to <select aria-label="Account for '+esc(c.name)+'" onchange="ohpSetAcc('+i+',this.value)" style="font:600 12px Nunito,sans-serif !important;color:var(--text2);background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:3px 6px;max-width:100%;">'+
+    ohpAccounts().map(function(a){ return '<option value="'+a.code+'"'+(a.code===ohpAccOf(c.desc)?' selected':'')+'>'+esc(a.name)+'</option>'; }).join('')+'</select>';
+}
+async function ohpSetAcc(i,code){
+  var c=(CAT_DATA.overheadhead||[])[i]; if(!c) return;
+  var old=c.desc; c.desc=code;
+  try{
+    var rows=await sbFetch('categories',{select:'id',filter:'type=eq.overheadhead&name=eq.'+encodeURIComponent(c.name)});
+    if(!rows||!rows[0]) throw new Error('head not found');
+    await sbUpdate('categories',rows[0].id,{description:code}); toast('Account updated. New payments will use it.','success');
+  }catch(e){ c.desc=old; ohpHeadsRedraw(); toast('Could not save: '+e.message,'error'); }
+}
+function ohpHeadsRedraw(){
+  renderCatSection('overheadhead',catSectionMap.overheadhead);
+  if(CAT_QUICK_TYPE==='overheadhead') catRenderQuickEdit();
+}
+function ohpEmptyHtml(){
+  return '<div style="padding:18px 14px;text-align:center;color:var(--text3);font-size:12px;">No overhead heads yet. Add your own, or start with the usual ones and edit them.<br>'+
+    '<button onclick="ohpAddStandard(this)" style="margin-top:10px;background:var(--card-bg);color:#1565C0;border:1px solid #1565C0;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:800;cursor:pointer;">Add standard heads</button></div>';
+}
+async function ohpAddStandard(btn){
+  if(btn.disabled) return; btn.disabled=true;
+  try{
+    var res=await sbInsert('categories',Object.keys(OHP_HEADS).map(function(n){ return {type:'overheadhead',name:n,icon:'',description:OHP_HEADS[n],color:'#37474F',active:true}; }));
+    CAT_DATA.overheadhead=(res||[]).map(function(r){ return {id:r.id,icon:'&#128278;',name:r.name,desc:r.description||'',color:r.color||'#37474F',count:0,active:true}; });
+    ohpHeadsRedraw(); toast('Standard heads added','success');
+  }catch(e){ btn.disabled=false; toast('Could not save: '+e.message,'error'); }
+}
 function ohpMeta(x){
   var o={}; String((x&&x.remarks)||'').split(' | ').forEach(function(p){ var i=p.indexOf(': '); if(i>0) o[p.slice(0,i)]=p.slice(i+2); });
   var d=String((x&&x.description)||''), j=d.indexOf(': ');
-  return {head:j>0?d.slice(0,j):d, detail:j>0?d.slice(j+2):'', paidTo:o['Paid to']||'', mode:o['Mode']||'', ref:o['Ref']||'', note:o['Note']||''};
+  return {head:j>0?d.slice(0,j):d, detail:j>0?d.slice(j+2):'', paidTo:o['Paid to']||'', mode:o['Mode']||'', ref:o['Ref']||'', note:o['Note']||'', acc:o['Account']||''};
 }
 // The accounting entry for one overhead: used when saving and by Reconcile, so both always agree
 function ohpVoucher(x){
   var m=ohpMeta(x);
-  return {type:'Payment',date:x.date,partyName:m.paidTo||m.head,debitCode:OHP_HEADS[m.head]||'4110',creditCode:m.mode==='Cash'?'1001':'1002',
+  return {type:'Payment',date:x.date,partyName:m.paidTo||m.head,debitCode:m.acc||OHP_HEADS[m.head]||'4110',creditCode:m.mode==='Cash'?'1001':'1002',
     amount:parseFloat(x.amount)||0,narration:'Project overhead \u2014 '+x.description+(m.ref?' (Ref: '+m.ref+')':'')};
 }
 function ohpRows(list){
@@ -6488,13 +6523,15 @@ async function ohpPaymentsBlock(projId){
     '<button type="button" class="pl-btn sm pri" onclick="event.stopPropagation();ohpOpen()">+ Add</button></div></div>'+
     '<div id="pay-ohp-body" style="display:none;">'+ohpRows(list)+'</div></section>';
 }
-function ohpOpen(){
+var OHP_LOADED=false;
+async function ohpOpen(){
   if(!PROJ_MOD_SEL_ID){toast('Select a project first','warning');return;}
+  if(!OHP_LOADED){ try{ await loadCategories(); OHP_LOADED=true; }catch(e){ console.warn('overhead heads not loaded',e); } }
   var projId=PROJ_MOD_SEL_ID;
   document.getElementById('exec-sheet-title').textContent='Pay Project Overhead';
   document.getElementById('exec-sheet-body').innerHTML=
     '<div style="background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:11.5px;color:var(--text2);">For site costs that do not belong to a party\'s bill. If the bill has GST or TDS, use <b>Pay a Party</b> so that the tax is recorded.</div>'+
-    '<label class="flbl">Overhead Head *</label><select id="ohp-head" class="fsel"><option value="">Select head</option>'+Object.keys(OHP_HEADS).map(function(h){return '<option>'+esc(h)+'</option>';}).join('')+'</select>'+
+    '<label class="flbl">Overhead Head *</label><select id="ohp-head" class="fsel" data-type="overheadhead"><option value="">Select head</option>'+catOptions('overheadhead').replace(/^<option value="">[^<]*<\/option>/,'')+'</select>'+
     '<label class="flbl">Description</label><input id="ohp-desc" class="finp" placeholder="e.g. December 2026">'+
     '<label class="flbl">Paid To</label><input id="ohp-to" class="finp" placeholder="Name of person or firm">'+
     '<div class="g2"><div><label class="flbl">Amount (\u20b9) *</label><input id="ohp-amt" class="finp" type="number" step="0.01" min="0" placeholder="0"></div>'+
@@ -6512,11 +6549,13 @@ function ohpOpen(){
 async function ohpSave(projId,btn){
   var v=function(id){ return String((document.getElementById(id)||{value:''}).value||'').replace(/\s*\|\s*/g,' / ').trim(); };
   var head=v('ohp-head'), amount=Math.round((parseFloat(v('ohp-amt'))||0)*100)/100, date=v('ohp-date');
-  if(!head){toast('Select the overhead head','warning');return;}
+  if(!head||head===CAT_EDIT_SENTINEL){toast('Select the overhead head','warning');return;}
+  var hd=(CAT_DATA.overheadhead||[]).find(function(c){return c.name===(document.getElementById('ohp-head')||{}).value;})||{};
+  head=head.replace(/: /g,' - ');   // ": " separates head and description
   if(amount<=0){toast('Enter a valid amount','warning');return;}
   if(!date){toast('Payment date required','warning');return;}
   if(btn.disabled) return; btn.disabled=true;
-  var parts=[['Paid to',v('ohp-to')],['Mode',v('ohp-mode')],['Ref',v('ohp-ref')],['Note',v('ohp-note')]].filter(function(p){return p[1];});
+  var parts=[['Paid to',v('ohp-to')],['Mode',v('ohp-mode')],['Ref',v('ohp-ref')],['Account',ohpAccOf(hd.desc)],['Note',v('ohp-note')]].filter(function(p){return p[1];});
   try{
     var res=await sbInsert('other_expenses',{project_id:projId,type:'overhead',description:head+(v('ohp-desc')?': '+v('ohp-desc'):''),amount:amount,date:date,
       remarks:parts.map(function(p){return p[0]+': '+p[1];}).join(' | ')});
@@ -17387,7 +17426,8 @@ async function catDeleteBlocked(type,cat){
     labour:[['labourers','labourers','category=eq.'+nm],['labourers','labourers','category=eq.'+nl]],
     role:[['employees','employees with this role','role=eq.'+nm],['employees','employees with this role','access=eq.'+nm]],
     dept:[['employees','employees','department=eq.'+nm]],
-    designation:[['employees','employees','designation=eq.'+nm]]
+    designation:[['employees','employees','designation=eq.'+nm]],
+    overheadhead:[['other_expenses','project overhead payments','type=eq.overhead&description=eq.'+nm],['other_expenses','project overhead payments','type=eq.overhead&description=like.'+encodeURIComponent(String(cat.name||'')+': *')]]
   }[type];
   if(!P) return false;
   return delGuardCheck('"'+(cat.name||'this entry')+'"',P,'Move those to another entry, or switch this one off (inactive) instead.');
