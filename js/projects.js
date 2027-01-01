@@ -6438,10 +6438,97 @@ function otherExpSubTab(tab){ OTHEREXP_SUBTAB=tab; execRenderOtherExpenses(); }
 
 var OTHEREXP_CATS=[
   {id:'pettyexp',      label:'Petty Expenses'},
+  {id:'overhead',      label:'Project Overhead'},
   {id:'interest',      label:'Interest Expenses'},
   {id:'tax',           label:'Taxes'},
   {id:'depreciation',  label:'Depreciation'}
 ];
+
+// ── Project Overhead: site-level costs not tied to a party's bill (site office rent, security, power...) ──
+// Saved in other_expenses (type 'overhead'). That table has no payee/mode/reference columns, so they are
+// kept in remarks as "Paid to: … | Mode: … | Ref: … | Note: …" and read back by ohpMeta().
+var OHP_HEADS={   // head -> expense account in Accounts
+  'Site Office Rent':'4105','Site Staff Salary':'4103','Electricity & Water':'4108','Security':'4110',
+  'Vehicle Hire & Fuel':'4101','Equipment Repair':'4106','Safety':'4107','Testing & Lab Charges':'4110',
+  'Permissions & Licence Fees':'4110','Insurance & Bank Guarantee':'4110','Other Project Overhead':'4110'
+};
+function ohpMeta(x){
+  var o={}; String((x&&x.remarks)||'').split(' | ').forEach(function(p){ var i=p.indexOf(': '); if(i>0) o[p.slice(0,i)]=p.slice(i+2); });
+  var d=String((x&&x.description)||''), j=d.indexOf(': ');
+  return {head:j>0?d.slice(0,j):d, detail:j>0?d.slice(j+2):'', paidTo:o['Paid to']||'', mode:o['Mode']||'', ref:o['Ref']||'', note:o['Note']||''};
+}
+// The accounting entry for one overhead: used when saving and by Reconcile, so both always agree
+function ohpVoucher(x){
+  var m=ohpMeta(x);
+  return {type:'Payment',date:x.date,partyName:m.paidTo||m.head,debitCode:OHP_HEADS[m.head]||'4110',creditCode:m.mode==='Cash'?'1001':'1002',
+    amount:parseFloat(x.amount)||0,narration:'Project overhead \u2014 '+x.description+(m.ref?' (Ref: '+m.ref+')':'')};
+}
+function ohpRows(list){
+  return list.map(function(x){
+    var m=ohpMeta(x), d=String(x.date||'').split('-');
+    return '<div class="pl-li"><span class="pl-d">'+(d.length===3?d[2]+'/'+d[1]+'/'+d[0]:'\u2014')+'</span>'+
+      '<div class="pl-p"><b>'+esc(m.head||'Project overhead')+'</b>'+(m.detail?'<span class="pl-k">'+esc(m.detail)+'</span>':'')+
+        '<div class="pl-m">'+[m.paidTo,m.mode,m.ref?'Ref '+m.ref:'',m.note].filter(Boolean).map(esc).join(' &middot; ')+'</div></div>'+
+      '<b class="c-out">'+plMoney(x.amount)+'</b>'+
+      '<button type="button" class="pl-x" aria-label="Delete entry" title="Delete entry" onclick="execDeleteOtherExpense(\''+x.id+'\',\'overhead\')">&#215;</button></div>';
+  }).join('')||'<div class="pl-empty">No project overhead entered for this project.</div>';
+}
+function ohpTotal(list){ return list.reduce(function(s,x){return s+(parseFloat(x.amount)||0);},0); }
+// Project Overhead block under the parties in Bills & Payments > Payments
+async function ohpPaymentsBlock(projId){
+  var list;
+  try{ list=await sbFetch('other_expenses',{select:'*',filter:'project_id=eq.'+projId+'&type=eq.overhead',order:'date.desc'}); }
+  catch(e){ list=null; }
+  var el=document.getElementById('pay-overheads'); if(!el||el.getAttribute('data-proj')!==String(projId)) return;
+  if(!Array.isArray(list)){ el.innerHTML='<div class="pl-empty">Could not load project overhead.</div>'; return; }
+  el.innerHTML='<section class="pl-panel p-out"><div class="pl-hd pl-click" onclick="plToggleBody(\'pay-ohp-body\',this)">'+
+    '<button type="button" class="pl-chev" aria-expanded="false" aria-label="Show project overhead entries"></button>'+
+    '<h3>Project Overhead<small>'+list.length+(list.length===1?' entry':' entries')+'</small></h3>'+
+    '<div class="pl-ha"><span class="pl-mini">Total Payment Done<b class="c-out">'+plMoney(ohpTotal(list))+'</b></span>'+
+    '<button type="button" class="pl-btn sm pri" onclick="event.stopPropagation();ohpOpen()">+ Add</button></div></div>'+
+    '<div id="pay-ohp-body" style="display:none;">'+ohpRows(list)+'</div></section>';
+}
+function ohpOpen(){
+  if(!PROJ_MOD_SEL_ID){toast('Select a project first','warning');return;}
+  var projId=PROJ_MOD_SEL_ID;
+  document.getElementById('exec-sheet-title').textContent='Pay Project Overhead';
+  document.getElementById('exec-sheet-body').innerHTML=
+    '<div style="background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:11.5px;color:var(--text2);">For site costs that do not belong to a party\'s bill. If the bill has GST or TDS, use <b>Pay a Party</b> so that the tax is recorded.</div>'+
+    '<label class="flbl">Overhead Head *</label><select id="ohp-head" class="fsel"><option value="">Select head</option>'+Object.keys(OHP_HEADS).map(function(h){return '<option>'+esc(h)+'</option>';}).join('')+'</select>'+
+    '<label class="flbl">Description</label><input id="ohp-desc" class="finp" placeholder="e.g. December 2026">'+
+    '<label class="flbl">Paid To</label><input id="ohp-to" class="finp" placeholder="Name of person or firm">'+
+    '<div class="g2"><div><label class="flbl">Amount (\u20b9) *</label><input id="ohp-amt" class="finp" type="number" step="0.01" min="0" placeholder="0"></div>'+
+    '<div><label class="flbl">Payment Date *</label><input id="ohp-date" class="finp" type="date" value="'+localISO()+'"></div></div>'+
+    '<div class="g2"><div><label class="flbl">Payment Mode *</label><select id="ohp-mode" class="fsel"><option>Bank Transfer</option><option>UPI</option><option>Cheque</option><option>Cash</option></select></div>'+
+    '<div><label class="flbl">UTR / Cheque / Bill No.</label><input id="ohp-ref" class="finp" placeholder="Optional"></div></div>'+
+    '<label class="flbl">Remarks</label><input id="ohp-note" class="finp" placeholder="Optional">'+
+    '<div style="font-size:11px;color:var(--text3);margin-top:4px;">Petty cash spending is entered in Site Cash Manager, not here.</div>';
+  var foot=document.getElementById('exec-sheet-foot');foot.innerHTML='';
+  var cb=document.createElement('button');cb.className='btn btn-outline';cb.textContent='Cancel';cb.onclick=function(){closeSheet('ov-exec','sh-exec');};
+  var sb=document.createElement('button');sb.className='btn btn-navy';sb.textContent='Save Payment';sb.onclick=function(){ohpSave(projId,sb);};
+  foot.appendChild(cb);foot.appendChild(sb);
+  openSheet('ov-exec','sh-exec');
+}
+async function ohpSave(projId,btn){
+  var v=function(id){ return String((document.getElementById(id)||{value:''}).value||'').replace(/\s*\|\s*/g,' / ').trim(); };
+  var head=v('ohp-head'), amount=Math.round((parseFloat(v('ohp-amt'))||0)*100)/100, date=v('ohp-date');
+  if(!head){toast('Select the overhead head','warning');return;}
+  if(amount<=0){toast('Enter a valid amount','warning');return;}
+  if(!date){toast('Payment date required','warning');return;}
+  if(btn.disabled) return; btn.disabled=true;
+  var parts=[['Paid to',v('ohp-to')],['Mode',v('ohp-mode')],['Ref',v('ohp-ref')],['Note',v('ohp-note')]].filter(function(p){return p[1];});
+  try{
+    var res=await sbInsert('other_expenses',{project_id:projId,type:'overhead',description:head+(v('ohp-desc')?': '+v('ohp-desc'):''),amount:amount,date:date,
+      remarks:parts.map(function(p){return p[0]+': '+p[1];}).join(' | ')});
+    closeSheet('ov-exec','sh-exec');
+    var posted=false;
+    if(res&&res[0]&&typeof accAutoPost==='function') posted=await accAutoPost(Object.assign(ohpVoucher(res[0]),{sourceType:'other_expense',sourceId:res[0].id}));
+    toast(posted?'Project overhead saved':'Saved, but not posted to Accounts. Use Accounts, Reconcile to post it.',posted?'success':'warning');
+    otherExpRefresh();
+  }catch(e){ btn.disabled=false; toast('Error: '+e.message,'error'); }
+}
+// Redraw whichever screen the entry was added or deleted from
+function otherExpRefresh(){ if(WA_SUBTAB==='bills') execRenderBills(); else if(WA_SUBTAB==='otherexp') execRenderOtherExpenses(); }
 
 function execRenderOtherExpenses(){
   var el=document.getElementById('exec-content');if(!el)return;
@@ -6713,10 +6800,11 @@ async function execRenderOtherExpCategory(type,label,containerId){
         '<b class="c-out">'+inr(x.amount)+'</b>'+
         '<button type="button" class="pl-x" aria-label="Delete entry" title="Delete entry" onclick="execDeleteOtherExpense(\''+x.id+'\',\''+type+'\')">&#215;</button></div>';
     }).join('')||'<div class="pl-empty">No '+label.toLowerCase()+' entered for this project.</div>';
+    if(type==='overhead') rowsHtml=ohpRows(list);
 
     el.innerHTML=loanInterestHtml+taxSummaryHtml+
       '<section class="pl-panel p-out">'+plHead(label,(type==='interest'||type==='tax')?'manual entries':list.length+(list.length===1?' entry':' entries'),
-        '<span class="pl-mini">Total<b class="c-out">'+inr(total)+'</b></span><button type="button" class="pl-btn sm pri" onclick="execOpenAddOtherExpense(\''+type+'\',\''+label.replace(/'/g,"\\'")+'\')">+ Add</button>')+
+        '<span class="pl-mini">Total<b class="c-out">'+inr(total)+'</b></span><button type="button" class="pl-btn sm pri" onclick="'+(type==='overhead'?'ohpOpen()':'execOpenAddOtherExpense(\''+type+'\',\''+label.replace(/'/g,"\\'")+'\')')+'">+ Add</button>')+
         rowsHtml+'</section>';
   }catch(e){
     console.error(e);
@@ -6769,7 +6857,7 @@ async function execDeleteOtherExpense(id,type){
     await sbDelete('other_expenses',id);
     if(typeof accCleanupVouchersForSource==='function')accCleanupVouchersForSource(id);
     toast('Deleted','success');
-    execRenderOtherExpenses();
+    otherExpRefresh();
   }catch(e){toast('Error: '+e.message,'error');}
 }
 
@@ -10807,7 +10895,8 @@ function execRenderPaymentsCore(el, projId){
 
   var keys=Object.keys(partyGroups);
   if(!keys.length){
-    el.innerHTML='<div style="padding:12px;"><div style="text-align:right;margin-bottom:12px;">'+execPayAnyBtn()+'</div><div style="text-align:center;padding:50px 20px;color:var(--text3);">No payment records found for this project.<br><span style="font-size:11px;">No work order needed \u2014 use <b>Pay a Party</b> to pay anyone you allotted work to verbally.</span></div></div>';
+    el.innerHTML='<div style="padding:12px;"><div style="text-align:right;margin-bottom:12px;">'+execPayAnyBtn()+'</div><div style="text-align:center;padding:50px 20px;color:var(--text3);">No payment records found for this project.<br><span style="font-size:11px;">No work order needed \u2014 use <b>Pay a Party</b> to pay anyone you allotted work to verbally.</span></div><div class="pl" id="pay-overheads" data-proj="'+projId+'"></div></div>';
+    ohpPaymentsBlock(projId);
     return;
   }
 
@@ -10941,9 +11030,11 @@ function execRenderPaymentsCore(el, projId){
   }).join('');
 
   el.innerHTML='<div style="padding:12px;">'+
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap;"><div style="font-size:13px;font-weight:800;">&#128176; Payments Summary</div>'+execPayAnyBtn()+'</div>'+
+    '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap;"><div style="font-size:13px;font-weight:800;">&#128176; Payments Summary</div><div>'+execPayAnyBtn()+'</div></div>'+
     html+
+    '<div class="pl" id="pay-overheads" data-proj="'+projId+'"></div>'+
   '</div>';
+  ohpPaymentsBlock(projId);
 }
 
 // ===== Advance Payment breakdown (Additions / Deductions incl. TDS / GST) =====
@@ -14527,7 +14618,8 @@ function execDownloadBillPDF(billId){
 
 // ── Pay a party directly (verbal allotment — no BOQ / work order / bill needed) ──
 function execPayAnyBtn(){
-  return '<button onclick="execPayAnyOpen()" style="background:#1565C0;color:white;border:none;border-radius:8px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;">&#10133; Pay a Party</button>';
+  return '<button onclick="execPayAnyOpen()" style="background:#1565C0;color:white;border:none;border-radius:8px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;">&#10133; Pay a Party</button>'+
+    ' <button onclick="ohpOpen()" style="background:var(--card-bg);color:#1565C0;border:1px solid #1565C0;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:800;cursor:pointer;">+ Project Overhead</button>';
 }
 async function execPayAnyOpen(){
   if(!PROJ_MOD_SEL_ID){toast('Select a project first','warning');return;}
@@ -17601,6 +17693,7 @@ async function projLedgerLoad(){
     });
     r[4].forEach(function(x){
       cur=x.project_id;
+      if(x.type==='overhead'){ var om=ohpMeta(x); add(x.date,'payment','Project overhead',om.paidTo,x.description||'',om.mode,0,parseFloat(x.amount)||0,[om.ref?'Ref '+om.ref:'',om.note].filter(Boolean).join(' \u00b7 ')); return; }
       add(x.date,'payment','Other expense',x.party_name||'',(x.type||'')+(x.description?' \u2014 '+x.description:''),x.payment_mode||'',0,parseFloat(x.amount)||0,'');
     });
     r[5].forEach(function(x){
