@@ -11053,7 +11053,8 @@ function execRenderPaymentsCore(el, projId){
     var totalAdv=g.advances.reduce(function(s,a){return s+(parseFloat(a.amount)||0);},0);
     var totalCash=g.payments.reduce(function(s,p){return s+(parseFloat(p.amount)||0);},0);
     var totalAdjusted=g.billAdjs.reduce(function(s,x){return s+(parseFloat(x.ded.amount)||0);},0);
-    var totalPaid=totalCash+totalAdjusted;
+    var totalPaid=totalCash+totalAdjusted;       // settled against bills
+    var totalMoneyPaid=totalCash+totalAdv;       // all money given to the party, advances in full
 
     // Advances section (with each advance's bill-adjustment breakdown nested inline)
     var advHtml=g.advances.length?
@@ -11133,7 +11134,7 @@ function execRenderPaymentsCore(el, projId){
       '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;">'+
         '<div style="text-align:center;background:var(--card-bg);padding:6px;border-radius:6px;"><div style="font-size:9px;color:var(--text3);">Billed Amount</div><div style="font-size:12px;font-weight:900;color:#1A237E;">'+inr(totalBilledAmt)+'</div></div>'+
         '<div style="text-align:center;background:var(--card-bg);padding:6px;border-radius:6px;"><div style="font-size:9px;color:var(--text3);">Net Payable</div><div style="font-size:12px;font-weight:900;color:#1565C0;">'+inr(netPayableAmt)+'</div></div>'+
-        '<div style="text-align:center;background:var(--card-bg);padding:6px;border-radius:6px;"><div style="font-size:9px;color:var(--text3);">Total Paid</div><div style="font-size:12px;font-weight:900;color:#2E7D32;">'+inr(totalPaid)+'</div></div>'+
+        '<div style="text-align:center;background:var(--card-bg);padding:6px;border-radius:6px;"><div style="font-size:9px;color:var(--text3);">Paid Against Bills</div><div style="font-size:12px;font-weight:900;color:#2E7D32;">'+inr(totalPaid)+'</div></div>'+
         '<div style="text-align:center;background:var(--card-bg);padding:6px;border-radius:6px;"><div style="font-size:9px;color:'+(balanceDue>0?'#C62828':'#2E7D32')+';">Balance Due</div><div style="font-size:12px;font-weight:900;color:'+(balanceDue>0?'#C62828':'#2E7D32')+';">'+inr(Math.abs(balanceDue))+(balanceDue<0?' Cr':'')+'</div></div>'+
       '</div>'+
       '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px;">'+
@@ -11144,16 +11145,21 @@ function execRenderPaymentsCore(el, projId){
     var payCollapseId='pay-party-'+key.replace(/[^a-z0-9]/gi,'-');
 
     return '<div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;margin-bottom:14px;overflow:hidden;">'+
-      '<div style="background:'+col+';padding:10px 14px;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;" '+
+      '<div style="background:'+col+';padding:10px 14px;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;flex-wrap:wrap;" '+
         'onclick="var b=document.getElementById(\''+payCollapseId+'\');if(b){var open=b.style.display!==\'none\';b.style.display=open?\'none\':\'block\';this.querySelector(\'.pay-arrow\').textContent=open?\'\u25b6\':\'\u25bc\';}"'+
         '>'+
         '<span class="pay-arrow" style="color:rgba(255,255,255,0.8);font-size:11px;">&#9654;</span>'+
-        '<div style="flex:1;">'+
+        '<div style="flex:1 1 150px;min-width:0;">'+
           '<div style="color:white;font-size:13px;font-weight:800;">'+g.name+'</div>'+
           '<div style="color:rgba(255,255,255,0.7);font-size:10px;">'+g.type+'</div>'+
         '</div>'+
         '<div style="background:rgba(0,0,0,0.2);border-radius:8px;padding:4px 10px;text-align:right;">'+
-          '<div style="font-size:9px;color:rgba(255,255,255,0.7);">Balance Due</div>'+
+          '<div style="font-size:9px;color:rgba(255,255,255,0.85);">Total Payment Done</div>'+
+          '<div style="font-size:13px;font-weight:900;color:#fff;">'+inr(totalMoneyPaid)+'</div>'+
+          (totalAdv>0?'<div style="font-size:9px;color:rgba(255,255,255,0.85);">incl. advance '+inr(totalAdv)+'</div>':'')+
+        '</div>'+
+        '<div style="background:rgba(0,0,0,0.2);border-radius:8px;padding:4px 10px;text-align:right;align-self:stretch;display:flex;flex-direction:column;justify-content:center;">'+
+          '<div style="font-size:9px;color:rgba(255,255,255,0.85);">Balance Due</div>'+
           '<div style="font-size:13px;font-weight:900;color:'+(balanceDue>0?'#FFCC80':'#B9F6CA')+';">'+(balanceDue>0?'+':'')+inr(Math.abs(balanceDue))+(balanceDue<0?' Cr':'')+'</div>'+
         '</div>'+
         '<button onclick="event.stopPropagation();execOpenAdvance(\''+key+'\',\''+projId+'\')" style="background:rgba(255,255,255,0.2);color:white;border:1px solid rgba(255,255,255,0.5);border-radius:6px;padding:4px 10px;font-size:10px;font-weight:700;cursor:pointer;">&#128181; + Advance</button>'+
