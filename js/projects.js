@@ -6505,7 +6505,8 @@ function ohpRows(list){
       '<div class="pl-p"><b>'+esc(m.head||'Project overhead')+'</b>'+(m.detail?'<span class="pl-k">'+esc(m.detail)+'</span>':'')+
         '<div class="pl-m">'+[m.paidTo,m.mode,m.ref?'Ref '+m.ref:'',m.note].filter(Boolean).map(esc).join(' &middot; ')+'</div></div>'+
       '<b class="c-out">'+plMoney(x.amount)+'</b>'+
-      '<button type="button" class="pl-x" aria-label="Delete entry" title="Delete entry" onclick="execDeleteOtherExpense(\''+x.id+'\',\'overhead\')">&#215;</button></div>';
+      '<span class="pl-acts"><button type="button" class="pl-btn sm" onclick="ohpOpen(\''+x.id+'\')">Edit</button>'+
+      '<button type="button" class="pl-x" aria-label="Delete entry" title="Delete entry" onclick="execDeleteOtherExpense(\''+x.id+'\',\'overhead\')">&#215;</button></span></div>';
   }).join('')||'<div class="pl-empty">No project overhead entered for this project.</div>';
 }
 function ohpTotal(list){ return list.reduce(function(s,x){return s+(parseFloat(x.amount)||0);},0); }
@@ -6524,11 +6525,16 @@ async function ohpPaymentsBlock(projId){
     '<div id="pay-ohp-body" style="display:none;">'+ohpRows(list)+'</div></section>';
 }
 var OHP_LOADED=false;
-async function ohpOpen(){
+// Without an id: new payment. With an id: edit that entry.
+async function ohpOpen(editId){
   if(!PROJ_MOD_SEL_ID){toast('Select a project first','warning');return;}
   if(!OHP_LOADED){ try{ await loadCategories(); OHP_LOADED=true; }catch(e){ console.warn('overhead heads not loaded',e); } }
-  var projId=PROJ_MOD_SEL_ID;
-  document.getElementById('exec-sheet-title').textContent='Pay Project Overhead';
+  var projId=PROJ_MOD_SEL_ID, old=null;
+  if(editId){
+    try{ old=(await sbFetch('other_expenses',{select:'*',filter:'id=eq.'+editId+'&type=eq.overhead'})).find(function(x){return x.id===editId;}); }catch(e){ toast('Could not open the entry: '+e.message,'error'); return; }
+    if(!old){ toast('This entry no longer exists','warning'); otherExpRefresh(); return; }
+  }
+  document.getElementById('exec-sheet-title').textContent=old?'Edit Project Overhead':'Pay Project Overhead';
   document.getElementById('exec-sheet-body').innerHTML=
     '<div style="background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:11.5px;color:var(--text2);">For site costs that do not belong to a party\'s bill. If the bill has GST or TDS, use <b>Pay a Party</b> so that the tax is recorded.</div>'+
     '<label class="flbl">Overhead Head *</label><select id="ohp-head" class="fsel" data-type="overheadhead"><option value="">Select head</option>'+catOptions('overheadhead').replace(/^<option value="">[^<]*<\/option>/,'')+'</select>'+
@@ -6542,11 +6548,19 @@ async function ohpOpen(){
     '<div style="font-size:11px;color:var(--text3);margin-top:4px;">Petty cash spending is entered in Site Cash Manager, not here.</div>';
   var foot=document.getElementById('exec-sheet-foot');foot.innerHTML='';
   var cb=document.createElement('button');cb.className='btn btn-outline';cb.textContent='Cancel';cb.onclick=function(){closeSheet('ov-exec','sh-exec');};
-  var sb=document.createElement('button');sb.className='btn btn-navy';sb.textContent='Save Payment';sb.onclick=function(){ohpSave(projId,sb);};
+  var sb=document.createElement('button');sb.className='btn btn-navy';sb.textContent=old?'Save Changes':'Save Payment';sb.onclick=function(){ohpSave(projId,sb,old);};
   foot.appendChild(cb);foot.appendChild(sb);
+  if(old){
+    var m=ohpMeta(old), set=function(id,val){ document.getElementById(id).value=val; }, hs=document.getElementById('ohp-head');
+    if(m.head&&!Array.from(hs.options).some(function(o){return o.value===m.head;})){   // head since switched off, renamed or deleted
+      var op=document.createElement('option'); op.value=op.textContent=m.head; hs.insertBefore(op,hs.options[1]||null);
+    }
+    set('ohp-head',m.head); set('ohp-desc',m.detail); set('ohp-to',m.paidTo); set('ohp-amt',old.amount); set('ohp-date',String(old.date||'').slice(0,10));
+    if(m.mode) set('ohp-mode',m.mode); set('ohp-ref',m.ref); set('ohp-note',m.note);
+  }
   openSheet('ov-exec','sh-exec');
 }
-async function ohpSave(projId,btn){
+async function ohpSave(projId,btn,old){
   var v=function(id){ return String((document.getElementById(id)||{value:''}).value||'').replace(/\s*\|\s*/g,' / ').trim(); };
   var head=v('ohp-head'), amount=Math.round((parseFloat(v('ohp-amt'))||0)*100)/100, date=v('ohp-date');
   if(!head||head===CAT_EDIT_SENTINEL){toast('Select the overhead head','warning');return;}
@@ -6555,14 +6569,19 @@ async function ohpSave(projId,btn){
   if(amount<=0){toast('Enter a valid amount','warning');return;}
   if(!date){toast('Payment date required','warning');return;}
   if(btn.disabled) return; btn.disabled=true;
-  var parts=[['Paid to',v('ohp-to')],['Mode',v('ohp-mode')],['Ref',v('ohp-ref')],['Account',ohpAccOf(hd.desc)],['Note',v('ohp-note')]].filter(function(p){return p[1];});
+  var om=old?ohpMeta(old):null, acc=om&&om.head===head?(om.acc||ohpVoucher(old).debitCode):ohpAccOf(hd.desc);   // same head: keep its account
+  var parts=[['Paid to',v('ohp-to')],['Mode',v('ohp-mode')],['Ref',v('ohp-ref')],['Account',acc],['Note',v('ohp-note')]].filter(function(p){return p[1];});
   try{
-    var res=await sbInsert('other_expenses',{project_id:projId,type:'overhead',description:head+(v('ohp-desc')?': '+v('ohp-desc'):''),amount:amount,date:date,
-      remarks:parts.map(function(p){return p[0]+': '+p[1];}).join(' | ')});
+    var row={description:head+(v('ohp-desc')?': '+v('ohp-desc'):''),amount:amount,date:date,remarks:parts.map(function(p){return p[0]+': '+p[1];}).join(' | ')}, res;
+    if(old){
+      await sbUpdate('other_expenses',old.id,row);
+      res=[Object.assign({},old,row)];
+      if(typeof accCleanupVouchersForSource==='function') await accCleanupVouchersForSource(old.id);   // replaced by the corrected one below
+    } else res=await sbInsert('other_expenses',Object.assign({project_id:projId,type:'overhead'},row));
     closeSheet('ov-exec','sh-exec');
     var posted=false;
     if(res&&res[0]&&typeof accAutoPost==='function') posted=await accAutoPost(Object.assign(ohpVoucher(res[0]),{sourceType:'other_expense',sourceId:res[0].id}));
-    toast(posted?'Project overhead saved':'Saved, but not posted to Accounts. Use Accounts, Reconcile to post it.',posted?'success':'warning');
+    toast(posted?(old?'Changes saved':'Project overhead saved'):'Saved, but not posted to Accounts. Use Accounts, Reconcile to post it.',posted?'success':'warning');
     otherExpRefresh();
   }catch(e){ btn.disabled=false; toast('Error: '+e.message,'error'); }
 }
