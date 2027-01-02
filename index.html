@@ -14845,6 +14845,8 @@ async function accCleanupVouchersForSourceRun(sourceId){
     var vs = await sbFetch('vouchers',{select:'id',filter:'source_id=eq.'+sourceId});
     if(!Array.isArray(vs)||!vs.length) return;
     for(var i=0;i<vs.length;i++){ try{ await sbDelete('vouchers',vs[i].id); }catch(e){} }
+    // the entry may be posted again at once, so it must not be taken for a double click
+    Object.keys(window._accPosting||{}).forEach(function(k){ if(k.split('|')[1]===String(sourceId)) delete window._accPosting[k]; });
     if(typeof ACC_VOUCHERS!=='undefined'&&Array.isArray(ACC_VOUCHERS)){
       ACC_VOUCHERS=ACC_VOUCHERS.filter(function(v){return v.source_id!==sourceId;});
     }
@@ -15294,7 +15296,7 @@ async function accReconcile(){
     otherExp.forEach(function(x){
       var amt=parseFloat(x.amount)||0; if(amt<=0) return;
       if(x.type==='refund'){ rfVouchers(x).forEach(function(v){ check('Refunds received',v.sourceType,x.id,v); }); return; }
-      if(x.type==='overhead'){ check('Project overhead','other_expense',x.id,ohpVoucher(x)); return; }
+      if(x.type==='overhead'){ ohpVouchers(x).forEach(function(v){ check('Project overhead',v.sourceType,x.id,v); }); return; }
       check('Other expenses','other_expense',x.id,{type:'Payment',date:x.date,partyName:(projById[x.project_id]||{}).name||'',
         debitCode:(ACC_OTHEREXP_CODES[x.type]||'4204'),creditCode:'1002',amount:amt,
         narration:(x.type||'Other expense')+(x.description?' — '+x.description:'')});
@@ -16031,7 +16033,7 @@ function accSrcLabel(t){
     work_bill_tds:'Purchase bill — TDS',work_bill_gst:'Purchase bill — GST',work_payment:'Purchase payment',
     work_advance:'Advance payment',work_advance_tds:'Advance — TDS',work_advance_gst:'Advance — GST',
     client_advance:'Advance received',client_advance_tds:'Advance received — TDS',client_advance_gst:'Advance received — GST',
-    petty_in:'Petty cash funding',petty_cash_in:'Petty cash funding',petty_expense:'Petty cash expense',petty_cash_expense:'Petty cash expense',other_expense:'Other expense',other_expense_adj:'Refund \u2014 bill reduced',other_expense_gst:'Refund \u2014 GST',
+    petty_in:'Petty cash funding',petty_cash_in:'Petty cash funding',petty_expense:'Petty cash expense',petty_cash_expense:'Petty cash expense',other_expense:'Other expense',other_expense_adj:'Refund \u2014 bill reduced',other_expense_gst:'Overhead / refund \u2014 GST',other_expense_tds:'Project overhead \u2014 TDS',
     company_expense:'Company overhead',company_expense_gst:'Company overhead — GST',personal_from_overhead:'Personal share of overhead',
     loan:'Loan',loan_txn:'Loan transaction',loan_pay_interest:'Loan interest payment',loan_pay_principal:'Loan repayment',
     loan_interest_month:'Loan interest accrual',employee_advance:'Employee advance'};
@@ -16052,7 +16054,7 @@ var ACC_SRC_TABLE={
   work_advance:'work_advances', work_advance_tds:'work_advances', work_advance_gst:'work_advances',
   client_advance:'client_advances', client_advance_tds:'client_advances', client_advance_gst:'client_advances',
   petty_cash_in:'petty_cash_in', petty_in:'petty_cash_in', petty_cash_expense:'petty_cash_expenses', petty_expense:'petty_cash_expenses',
-  other_expense:'other_expenses', other_expense_adj:'other_expenses', other_expense_gst:'other_expenses',
+  other_expense:'other_expenses', other_expense_adj:'other_expenses', other_expense_gst:'other_expenses', other_expense_tds:'other_expenses',
   company_expense:'company_expenses', company_expense_gst:'company_expenses', personal_from_overhead:'company_expenses',
   loan:'loans', loan_txn:'loan_transactions',
   employee_advance:'employee_advances'
@@ -16694,7 +16696,7 @@ async function accGstTab(){
       sbFetch('work_advances',{select:'*',order:'date.desc'}).catch(function(){return [];}),
       sbFetch('client_advances',{select:'*',order:'date.desc'}).catch(function(){return [];}),
       docPrep().catch(function(){}),   // company + party GSTINs, for IGST vs CGST+SGST
-      sbFetch('other_expenses',{select:'*',filter:'type=eq.refund'}).catch(function(){return [];})
+      sbFetch('other_expenses',{select:'*',filter:'type=in.(refund,overhead)'}).catch(function(){return [];})
     ]);
     var bills=Array.isArray(r[0])?r[0]:[], projects=Array.isArray(r[1])?r[1]:[], workBills=Array.isArray(r[2])?r[2]:[];
     var ohExp=Array.isArray(r[3])?r[3]:[];
@@ -16783,6 +16785,12 @@ async function accGstTab(){
         taxable:0, gst:g, total:g, month:(a.date||'').slice(0,7), isAdvance:true};
     }).filter(Boolean);
     inRows=inRows.concat(advGstRows);
+    // Project overhead paid with GST that can be claimed
+    inRows=inRows.concat((Array.isArray(r[7])?r[7]:[]).filter(function(x){return x.type==='overhead';}).map(function(x){
+      var m=ohpMeta(x), t=ohpTax(m); if(!t.gst||m.noItc) return null;
+      var tx=t.base+t.add-t.ded;
+      return {bill:{bill_ref:m.ref||m.head,bill_date:x.date,party_name:m.paidTo||m.head},taxable:tx,gst:t.gst,total:tx+t.gst,month:String(x.date||'').slice(0,7),isOverhead:true};
+    }).filter(Boolean));
     // GST inside money returned by a party is credit to give back
     inRows=inRows.concat((Array.isArray(r[7])?r[7]:[]).filter(function(x){return x.type==='refund';}).map(function(x){
       var m=rfMeta(x), red=m.kind==='reduced', amt=rfNum(x.amount);
@@ -16978,7 +16986,8 @@ async function accTdsTab(){
       sbFetch('sales_payments',{select:'*'}).catch(function(){return [];}),
       sbFetch('client_advances',{select:'*'}).catch(function(){return [];}),
       sbFetch('projects',{select:'id,name,client'}).catch(function(){return [];}),
-      sbFetch('sales_bills',{select:'*'}).catch(function(){return [];})
+      sbFetch('sales_bills',{select:'*'}).catch(function(){return [];}),
+      sbFetch('other_expenses',{select:'*',filter:'type=eq.overhead'}).catch(function(){return [];})
     ]);
     var workBills=Array.isArray(tdsFetch[0])?tdsFetch[0]:[];
     var workAdvances=Array.isArray(tdsFetch[1])?tdsFetch[1]:[];
@@ -17062,6 +17071,14 @@ async function accTdsTab(){
         // reference instead of the literal word "Advance". Older advances
         // recorded before adv_ref existed fall back to that text.
         allRows.push({date:a.date, party:a.party_name||'—', billRef:a.adv_ref||('Advance'+(a.purpose?' — '+a.purpose:'')), billId:a.id, dedId:d.id, head:d.head||'TDS', amount:parseFloat(d.amount)||0, pan:pan});
+      });
+    });
+    // TDS withheld on Project Overhead payments (the payee is a typed name, so any master record with that name gives the PAN)
+    (Array.isArray(tdsFetch[6])?tdsFetch[6]:[]).filter(function(x){return x.type==='overhead';}).forEach(function(x){
+      var m=ohpMeta(x); if(!m.bk) return;
+      var pk=Object.keys(masterPanMap).find(function(k){return k.slice(k.indexOf('::')+2).trim().toLowerCase()===m.paidTo.trim().toLowerCase();});
+      m.bk.deductions.filter(function(d){return d.is_tds;}).forEach(function(d){
+        allRows.push({date:x.date,party:m.paidTo||m.head,billRef:m.ref||('Overhead \u2014 '+m.head),billId:x.id,head:d.head||'TDS',amount:d.amount,pan:pk?masterPanMap[pk]:''});
       });
     });
     allRows.sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''));});
@@ -20545,8 +20562,8 @@ function annDownloadPDF(){
 
 
 </script>
-<script src="js/registry.js?v=20270102c"></script>
-<script src="js/employee.js?v=20270102c"></script>
-<script src="js/projects.js?v=20270102c"></script>
-<script src="js/finance.js?v=20270102c"></script>
+<script src="js/registry.js?v=20270102d"></script>
+<script src="js/employee.js?v=20270102d"></script>
+<script src="js/projects.js?v=20270102d"></script>
+<script src="js/finance.js?v=20270102d"></script>
 </html>

@@ -6492,7 +6492,21 @@ async function ohpAddStandard(btn){
 function ohpMeta(x){
   var o={}; String((x&&x.remarks)||'').split(' | ').forEach(function(p){ var i=p.indexOf(': '); if(i>0) o[p.slice(0,i)]=p.slice(i+2); });
   var d=String((x&&x.description)||''), j=d.indexOf(': ');
-  return {head:j>0?d.slice(0,j):d, detail:j>0?d.slice(j+2):'', paidTo:o['Paid to']||'', mode:o['Mode']||'', ref:o['Ref']||'', note:o['Note']||'', acc:o['Account']||''};
+  return {head:j>0?d.slice(0,j):d, detail:j>0?d.slice(j+2):'', paidTo:o['Paid to']||'', mode:o['Mode']||'', ref:o['Ref']||'', note:o['Note']||'', acc:o['Account']||'', noItc:o['ITC']==='No',
+    bk:ohpBreakup(o,x)};
+}
+// Additions, deductions, TDS and GST of an overhead entry. Kept readable in remarks as
+// "Base: 10000 | Additions: Transport = 500 | TDS: TDS = 200 (2%) | GST: GST @18% = 1890 (18%)"; the entry's amount is the net paid.
+// Returned in the same shape as an advance. null = a plain entry without a breakup.
+function ohpBreakup(o,x){
+  if(!o.Base) return null;
+  var L=function(s,tds){ return String(s||'').split(' ; ').map(function(t){
+    var m=/^(.*) = ([\d.]+)(?: \(([\d.]+)%\))?$/.exec(t); return m?{head:m[1],amount:parseFloat(m[2])||0,pct:parseFloat(m[3])||0,is_tds:!!tds}:null; }).filter(Boolean); };
+  return {base_amount:parseFloat(o.Base)||0,amount:parseFloat(x&&x.amount)||0,additions:L(o.Additions),deductions:L(o.Deductions).concat(L(o.TDS,1)),gst:L(o.GST)};
+}
+function ohpTax(m){   // GST and TDS inside an entry
+  var s=function(l){ return Math.round(l.reduce(function(t,a){return t+a.amount;},0)*100)/100; }, b=m.bk;
+  return b?{gst:s(b.gst),tds:s(b.deductions.filter(function(d){return d.is_tds;})),add:s(b.additions),ded:s(b.deductions.filter(function(d){return !d.is_tds;})),base:b.base_amount}:{gst:0,tds:0,add:0,ded:0,base:0};
 }
 // The accounting entry for one overhead: used when saving and by Reconcile, so both always agree
 function ohpVoucher(x){
@@ -6500,12 +6514,20 @@ function ohpVoucher(x){
   return {type:'Payment',date:x.date,partyName:m.paidTo||m.head,debitCode:m.acc||OHP_HEADS[m.head]||'4110',creditCode:m.mode==='Cash'?'1001':'1002',
     amount:parseFloat(x.amount)||0,narration:'Project overhead \u2014 '+x.description+(m.ref?' (Ref: '+m.ref+')':'')};
 }
+// All entries for one overhead: the money paid, then GST moved out of the cost into input credit, then the TDS still to be deposited
+function ohpVouchers(x){
+  var v=ohpVoucher(x), m=ohpMeta(x), t=ohpTax(m);
+  return [Object.assign({sourceType:'other_expense'},v),
+    {sourceType:'other_expense_gst',type:'Journal',date:v.date,partyName:v.partyName,debitCode:'1301',creditCode:v.debitCode,amount:m.noItc?0:t.gst,narration:'GST (ITC) on '+v.narration},
+    {sourceType:'other_expense_tds',type:'Journal',date:v.date,partyName:v.partyName,debitCode:v.debitCode,creditCode:'2102',amount:t.tds,narration:'TDS on '+v.narration}];
+}
 function ohpRows(list){
   return list.map(function(x){
-    var m=ohpMeta(x), d=String(x.date||'').split('-');
+    var m=ohpMeta(x), t=ohpTax(m), d=String(x.date||'').split('-');
     return '<div class="pl-li"><span class="pl-d">'+(d.length===3?d[2]+'/'+d[1]+'/'+d[0]:'\u2014')+'</span>'+
       '<div class="pl-p"><b>'+esc(m.head||'Project overhead')+'</b>'+(m.detail?'<span class="pl-k">'+esc(m.detail)+'</span>':'')+
-        '<div class="pl-m">'+[m.paidTo,m.mode,m.ref?'Ref '+m.ref:'',m.note].filter(Boolean).map(esc).join(' &middot; ')+'</div></div>'+
+        '<div class="pl-m">'+[m.paidTo,m.mode,m.ref?'Ref '+m.ref:'',m.note].filter(Boolean).map(esc).join(' &middot; ')+'</div>'+
+        (m.bk?'<div class="pl-m">Base '+plMoney(t.base)+(t.add?' + additions '+plMoney(t.add):'')+(t.ded?' \u2212 deductions '+plMoney(t.ded):'')+(t.tds?' \u2212 TDS '+plMoney(t.tds):'')+(t.gst?' + GST '+plMoney(t.gst)+(m.noItc?' (no credit)':''):'')+'</div>':'')+'</div>'+
       '<b class="c-out">'+plMoney(x.amount)+'</b>'+
       '<span class="pl-acts"><button type="button" class="pl-btn sm" onclick="ohpOpen(\''+x.id+'\')">Edit</button>'+
       '<button type="button" class="pl-x" aria-label="Delete entry" title="Delete entry" onclick="execDeleteOtherExpense(\''+x.id+'\',\'overhead\')">&#215;</button></span></div>';
@@ -6528,6 +6550,21 @@ async function ohpPaymentsBlock(projId){
 }
 var OHP_LOADED=false;
 // Without an id: new payment. With an id: edit that entry.
+// The advance form's breakup, reworded for overhead (its totals are worked out in advUpdateTotal)
+function ohpBreakupHtml(){
+  return advBreakdownHtml('').replace('Base Amount (\u20b9) *','Amount (\u20b9) *').replace('step="1"','step="0.01" min="0"').replace('Net Advance Payable','Net Amount Paid')
+    .replace(/<button[^>]*>\+ Mobilization<\/button>/,'')+
+    '<label id="ohp-itc-w" style="display:none;align-items:center;gap:8px;font-size:12px;color:var(--text2);margin:8px 0;cursor:pointer;"><input id="ohp-itc" type="checkbox" checked style="width:16px;height:16px;"> Claim this GST as input credit (needs a GST bill in your company\'s name)</label>';
+}
+// Called whenever the breakup changes while the overhead form is open. Keeps paise, unlike advances.
+function ohpShowNet(net,gst){
+  net=Math.round(net*100)/100;
+  document.getElementById('adv-net-payable-amt').textContent=plMoney(net);
+  document.getElementById('ohp-itc-w').style.display=gst>0?'flex':'none';
+  document.querySelectorAll('.adv-ded-head').forEach(function(i){ i.placeholder='e.g. Discount, Penalty...'; });
+  document.querySelectorAll('.adv-add-head').forEach(function(i){ i.placeholder='e.g. Transport, Loading...'; });
+  return net;
+}
 async function ohpOpen(editId){
   if(!PROJ_MOD_SEL_ID){toast('Select a project first','warning');return;}
   if(!OHP_LOADED){ try{ await loadCategories(); OHP_LOADED=true; }catch(e){ console.warn('overhead heads not loaded',e); } }
@@ -6538,12 +6575,12 @@ async function ohpOpen(editId){
   }
   document.getElementById('exec-sheet-title').textContent=old?'Edit Project Overhead':'Pay Project Overhead';
   document.getElementById('exec-sheet-body').innerHTML=
-    '<div style="background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:11.5px;color:var(--text2);">For site costs that do not belong to a party\'s bill. If the bill has GST or TDS, use <b>Pay a Party</b> so that the tax is recorded.</div>'+
+    '<div style="background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:11.5px;color:var(--text2);">For site costs that do not belong to a party\'s bill. Add GST, TDS, additions or deductions only if they apply.</div>'+
     '<label class="flbl">Overhead Head *</label><select id="ohp-head" class="fsel" data-type="overheadhead"><option value="">Select head</option>'+catOptions('overheadhead').replace(/^<option value="">[^<]*<\/option>/,'')+'</select>'+
     '<label class="flbl">Description</label><input id="ohp-desc" class="finp" placeholder="e.g. December 2026">'+
     '<label class="flbl">Paid To</label><input id="ohp-to" class="finp" placeholder="Name of person or firm">'+
-    '<div class="g2"><div><label class="flbl">Amount (\u20b9) *</label><input id="ohp-amt" class="finp" type="number" step="0.01" min="0" placeholder="0"></div>'+
-    '<div><label class="flbl">Payment Date *</label><input id="ohp-date" class="finp" type="date" value="'+localISO()+'"></div></div>'+
+    '<label class="flbl">Payment Date *</label><input id="ohp-date" class="finp" type="date" value="'+localISO()+'">'+
+    ohpBreakupHtml()+
     '<div class="g2"><div><label class="flbl">Payment Mode *</label><select id="ohp-mode" class="fsel"><option>Bank Transfer</option><option>UPI</option><option>Cheque</option><option>Cash</option></select></div>'+
     '<div><label class="flbl">UTR / Cheque / Bill No.</label><input id="ohp-ref" class="finp" placeholder="Optional"></div></div>'+
     '<label class="flbl">Remarks</label><input id="ohp-note" class="finp" placeholder="Optional">'+
@@ -6557,22 +6594,32 @@ async function ohpOpen(editId){
     if(m.head&&!Array.from(hs.options).some(function(o){return o.value===m.head;})){   // head since switched off, renamed or deleted
       var op=document.createElement('option'); op.value=op.textContent=m.head; hs.insertBefore(op,hs.options[1]||null);
     }
-    set('ohp-head',m.head); set('ohp-desc',m.detail); set('ohp-to',m.paidTo); set('ohp-amt',old.amount); set('ohp-date',String(old.date||'').slice(0,10));
+    set('ohp-head',m.head); set('ohp-desc',m.detail); set('ohp-to',m.paidTo); set('ohp-date',String(old.date||'').slice(0,10));
     if(m.mode) set('ohp-mode',m.mode); set('ohp-ref',m.ref); set('ohp-note',m.note);
-  }
+    var safe=function(l){ return JSON.stringify((l||[]).map(function(a){ return Object.assign({},a,{head:esc(a.head)}); })); }, b=m.bk||{};
+    advPrefillBreakdown({base_amount:m.bk?b.base_amount:old.amount,additions:safe(b.additions),deductions:safe(b.deductions),gst:safe(b.gst)});
+    document.getElementById('ohp-itc').checked=!m.noItc;
+  } else advResetBreakdown();
   openSheet('ov-exec','sh-exec');
 }
 async function ohpSave(projId,btn,old){
   var v=function(id){ return String((document.getElementById(id)||{value:''}).value||'').replace(/\s*\|\s*/g,' / ').trim(); };
-  var head=v('ohp-head'), amount=Math.round((parseFloat(v('ohp-amt'))||0)*100)/100, date=v('ohp-date');
+  var bk=advCollectBreakdown(), plain=!(bk.additions.length||bk.deductions.length||bk.gst.length);
+  var head=v('ohp-head'), amount=bk.net, date=v('ohp-date');
   if(!head||head===CAT_EDIT_SENTINEL){toast('Select the overhead head','warning');return;}
   var hd=(CAT_DATA.overheadhead||[]).find(function(c){return c.name===(document.getElementById('ohp-head')||{}).value;})||{};
   head=head.replace(/: /g,' - ');   // ": " separates head and description
-  if(amount<=0){toast('Enter a valid amount','warning');return;}
+  if(bk.base_amount<=0){toast('Enter a valid amount','warning');return;}
+  if(amount<=0){toast('Deductions cannot be more than the amount','warning');return;}
+  if([].concat(bk.additions,bk.deductions,bk.gst).some(function(a){return a.amount<0;})){toast('Enter additions, deductions and GST as positive amounts','warning');return;}
+  if((bk.gst.length||bk.deductions.some(function(d){return d.is_tds;}))&&!v('ohp-to')){toast('Enter Paid To: it is needed for GST and TDS records','warning');return;}
   if(!date){toast('Payment date required','warning');return;}
   if(btn.disabled) return; btn.disabled=true;
+  var txt=function(l,d){ return l.filter(function(a){return a.amount>0;}).map(function(a){ return String(a.head||d).replace(/\s*[|;]\s*/g,' / ').replace(/ = /g,' - ')+' = '+a.amount+(a.pct?' ('+a.pct+'%)':''); }).join(' ; '); };
   var om=old?ohpMeta(old):null, acc=om&&om.head===head?(om.acc||ohpVoucher(old).debitCode):ohpAccOf(hd.desc);   // same head: keep its account
-  var parts=[['Paid to',v('ohp-to')],['Mode',v('ohp-mode')],['Ref',v('ohp-ref')],['Account',acc],['Note',v('ohp-note')]].filter(function(p){return p[1];});
+  var parts=[['Paid to',v('ohp-to')],['Mode',v('ohp-mode')],['Ref',v('ohp-ref')],['Account',acc],
+    ['Base',plain?'':bk.base_amount],['Additions',txt(bk.additions,'Addition')],['Deductions',txt(bk.deductions.filter(function(d){return !d.is_tds;}),'Deduction')],['TDS',txt(bk.deductions.filter(function(d){return d.is_tds;}),'TDS')],['GST',txt(bk.gst,'GST')],
+    ['ITC',bk.gst.length&&!document.getElementById('ohp-itc').checked?'No':''],['Note',v('ohp-note')]].filter(function(p){return p[1];});
   try{
     var row={description:head+(v('ohp-desc')?': '+v('ohp-desc'):''),amount:amount,date:date,remarks:parts.map(function(p){return p[0]+': '+p[1];}).join(' | ')}, res;
     if(old){
@@ -6582,7 +6629,10 @@ async function ohpSave(projId,btn,old){
     } else res=await sbInsert('other_expenses',Object.assign({project_id:projId,type:'overhead'},row));
     closeSheet('ov-exec','sh-exec');
     var posted=false;
-    if(res&&res[0]&&typeof accAutoPost==='function') posted=await accAutoPost(Object.assign(ohpVoucher(res[0]),{sourceType:'other_expense',sourceId:res[0].id}));
+    if(res&&res[0]&&typeof accAutoPost==='function'){
+      posted=true;
+      for(var i=0,VL=ohpVouchers(res[0]);i<VL.length;i++) if(VL[i].amount>0) posted=(await accAutoPost(Object.assign({sourceId:res[0].id},VL[i])))&&posted;
+    }
     toast(posted?(old?'Changes saved':'Project overhead saved'):'Saved, but not posted to Accounts. Use Accounts, Reconcile to post it.',posted?'success':'warning');
     otherExpRefresh();
   }catch(e){ btn.disabled=false; toast('Error: '+e.message,'error'); }
@@ -11458,6 +11508,7 @@ function advUpdateTotal(){
     gstTotal+=parseFloat(amtInp&&amtInp.value)||0;
   });
 
+  if(document.getElementById('ohp-itc-w')) return ohpShowNet(netBeforeGst+gstTotal,gstTotal);   // project overhead form
   var netPayable=Math.max(0,Math.round(netBeforeGst+gstTotal));
   var netEl=document.getElementById('adv-net-payable-amt');
   if(netEl) netEl.textContent=inr(netPayable);
@@ -18044,7 +18095,14 @@ async function projLedgerLoad(){
           note:[fm.ref?'Ref '+fm.ref:'',fm.note].filter(Boolean).join(' \u00b7 '),gross:-fa,noCost:fm.kind==='excess',lines:fm.gst?[['Work / base amount',-rfNum(fa-fm.gst)],['+ GST',-fm.gst]]:null});
         return;
       }
-      if(x.type==='overhead'){ var om=ohpMeta(x); add(x.date,'payment','Project overhead',om.paidTo,x.description||'',om.mode,0,parseFloat(x.amount)||0,[om.ref?'Ref '+om.ref:'',om.note].filter(Boolean).join(' \u00b7 ')); return; }
+      if(x.type==='overhead'){
+        var om=ohpMeta(x), ob=om.bk, obd=null;
+        if(ob){   // GST without input credit is part of the cost
+          obd=advBd(Object.assign({},ob,{additions:om.noItc?ob.additions.concat(ob.gst.map(function(g){return {head:'Tax without input credit',amount:g.amount};})):ob.additions,
+            gst:om.noItc?[]:ob.gst.map(function(g){return Object.assign({},g,{head:/gst/i.test(g.head)?g.head.replace(/\s*@?\s*[\d.]+%$/,''):'GST '+g.head});})}));
+        }
+        add(x.date,'payment','Project overhead',om.paidTo,x.description||'',om.mode,0,parseFloat(x.amount)||0,[om.ref?'Ref '+om.ref:'',om.note].filter(Boolean).join(' \u00b7 '),obd&&obd.gross,obd&&obd.hasExtra?obd.lines:null); return;
+      }
       add(x.date,'payment','Other expense',x.party_name||'',(x.type||'')+(x.description?' \u2014 '+x.description:''),x.payment_mode||'',0,parseFloat(x.amount)||0,'');
     });
     r[5].forEach(function(x){
@@ -18066,7 +18124,7 @@ async function projLedgerLoad(){
     });
     rows.sort(function(a,b){ return a.date!==b.date?(a.date<b.date?-1:1):(a.inAmt?-1:1); });
     PL_STATE.rows=rows;
-    PL_STATE.open={come:plStillOpen(r[7],r[0],'sales_bill_id',r[1],billBd), pay:plStillOpen(r[8],r[2].concat(rfAsPayments(r[4].filter(function(x){return x.type==='refund'&&rfMeta(x).kind==='excess';}))),'bill_id',r[3],billBd)};
+    PL_STATE.open={come:plStillOpen(r[7],r[0],'sales_bill_id',r[1],billBd), pay:plStillOpen(r[8],r[2].concat(rfAsPayments(r[4].filter(function(x){return x.type==='refund'&&rfMeta(x).kind==='excess';}))),'bill_id',r[3].concat(r[4].filter(function(x){return x.type==='overhead'&&ohpMeta(x).bk;}).map(function(x){ return {deductions:ohpMeta(x).bk.deductions.filter(function(d){return d.is_tds;})}; })),billBd)};
     projLedgerRender();
   }catch(e){
     if(ticket===PL_STATE.ticket) el.innerHTML='<div style="text-align:center;padding:40px;color:var(--red);">Could not load ledger: '+e.message+'</div>';
