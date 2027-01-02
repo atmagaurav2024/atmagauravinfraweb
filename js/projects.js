@@ -10703,12 +10703,13 @@ function execRenderBills(){
       bodyHtml='<div id="'+absCollapseId+'" style="display:none;">'+tableHtml+'</div>';
     } else if(BILL_SUBTAB==='genbills'){
       // View Bills tab: collapsible
-      partyHeader='<div style="padding:10px 14px;background:'+col+'10;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;" '+
+      partyHeader='<div style="padding:10px 14px;background:'+col+'10;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;flex-wrap:wrap;" '+
         'onclick="var b=document.getElementById(\''+gbCollapseId+'\');if(b){var open=b.style.display!==\'none\';b.style.display=open?\'none\':\'block\';this.querySelector(\'.gb-arrow\').textContent=open?\'\u25b6\':\'\u25bc\';}"'+
         '>'+
         '<span class="gb-arrow" style="--pc:'+col+';color:'+col+';font-size:11px;">&#9654;</span>'+
         '<span style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:5px;background:'+col+'20;--pc:'+col+';color:'+col+';">'+(tLbl[p.type]||p.type)+'</span>'+
-        '<div style="flex:1;font-size:13px;font-weight:800;color:var(--text);">'+p.name+'</div>'+
+        '<div style="flex:1 1 130px;font-size:13px;font-weight:800;color:var(--text);">'+p.name+'</div>'+
+        payBillBtn(unpaidBills(p.type,p.name,projId),gbCollapseId,'background:#2E7D32;color:white;border:none;')+
         '<button onclick="event.stopPropagation();execOpenBill(\''+key+'\',\''+projId+'\')" style="background:'+col+';color:white;border:none;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:800;cursor:pointer;">&#128203; Generate Bill</button>'+
       '</div>';
       var gbInner=billsList
@@ -10932,6 +10933,12 @@ function execRenderPaymentsCore(el, projId){
     });
   });
 
+  // A party with only an unpaid bill must be listed too
+  WA_BILLS.filter(function(b){return b.project_id===projId;}).forEach(function(b){
+    var key=(b.party_type||'')+'::'+b.party_name;
+    if(!partyGroups[key]) partyGroups[key]={type:b.party_type,name:b.party_name,advances:[],payments:[],billAdjs:[]};
+  });
+
   var keys=Object.keys(partyGroups);
   if(!keys.length){
     el.innerHTML='<div style="padding:12px;"><div style="text-align:right;margin-bottom:12px;">'+execPayAnyBtn()+'</div><div style="text-align:center;padding:50px 20px;color:var(--text3);">No payment records found for this project.<br><span style="font-size:11px;">No work order needed \u2014 use <b>Pay a Party</b> to pay anyone you allotted work to verbally.</span></div><div class="pl" id="pay-overheads" data-proj="'+projId+'"></div></div>';
@@ -11037,6 +11044,15 @@ function execRenderPaymentsCore(el, projId){
       '</div>';
 
     var payCollapseId='pay-party-'+key.replace(/[^a-z0-9]/gi,'-');
+    var unpaid=unpaidBills(g.type,g.name,projId);
+    var unpaidHtml=unpaid.length?
+      '<div style="margin-bottom:10px;"><div style="font-size:11px;font-weight:800;color:#C62828;margin-bottom:4px;">UNPAID BILLS</div>'+
+      unpaid.map(function(x){
+        return '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--card-bg);border:1px solid var(--border);border-radius:8px;padding:7px 10px;margin-bottom:5px;font-size:12px;">'+
+          '<b>'+esc(x.b.bill_ref||'Bill #'+x.b.bill_number)+'</b><span style="color:var(--text3);flex:1;">'+fmtD(x.b.bill_date)+'</span>'+
+          '<span>Balance <b style="color:#C62828;">'+inr(x.bal)+'</b></span>'+
+          '<button onclick="payBillOpen(\''+x.b.id+'\')" style="background:#2E7D32;color:white;border:none;border-radius:6px;padding:5px 12px;font-size:11px;font-weight:800;cursor:pointer;">Record Payment</button></div>';
+      }).join('')+'</div>':'';
 
     return '<div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;margin-bottom:14px;overflow:hidden;">'+
       '<div style="background:'+col+';padding:10px 14px;display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none;flex-wrap:wrap;" '+
@@ -11056,11 +11072,13 @@ function execRenderPaymentsCore(el, projId){
           '<div style="font-size:9px;color:rgba(255,255,255,0.85);">Balance Due</div>'+
           '<div style="font-size:13px;font-weight:900;color:'+(balanceDue>0?'#FFCC80':'#B9F6CA')+';">'+(balanceDue>0?'+':'')+inr(Math.abs(balanceDue))+(balanceDue<0?' Cr':'')+'</div>'+
         '</div>'+
+        payBillBtn(unpaid,payCollapseId,'background:white;color:#1B5E20;border:1px solid white;')+
         '<button onclick="event.stopPropagation();execOpenAdvance(\''+key+'\',\''+projId+'\')" style="background:rgba(255,255,255,0.2);color:white;border:1px solid rgba(255,255,255,0.5);border-radius:6px;padding:4px 10px;font-size:10px;font-weight:700;cursor:pointer;">&#128181; + Advance</button>'+
       '</div>'+
       '<div id="'+payCollapseId+'" style="display:none;">'+
         '<div style="padding:10px 12px;">'+
           summaryHtml+
+          unpaidHtml+
           advHtml+
           cashHtml+
         '</div>'+
@@ -14013,6 +14031,7 @@ async function fundsBalances(asOn){
   for(var k=0;k<keys.length;k++){
     var a=byCode[keys[k][1]]; if(!a){ res.ok=false; continue; }
     var dateF=asOn?('&date=lte.'+asOn):'';
+    if(asOn&&a.opening_date&&String(asOn).slice(0,10)<String(a.opening_date).slice(0,10)) res[keys[k][0]+'BeforeOpening']=true;
     if(a.opening_date) dateF+='&date=gte.'+String(a.opening_date).slice(0,10);   // opening balance is "as on" this date
     var typeF='&or=(type.is.null,type.neq.Personal%20Sales)';
     var dr=await fundsFetchAll('vouchers','amount','debit_account=eq.'+a.id+dateF+typeF);
@@ -14031,6 +14050,7 @@ async function fundsCheck(mode,amount,date,addBack){
   var b;
   try{ b=await fundsBalances(date||null); }catch(e){ console.warn('fundsCheck skipped',e); return true; }
   if(!b.ok) return true;   // chart of accounts not set up
+  if(b[cls+'BeforeOpening']) return true;   // dated before the opening balance, so it is already inside it
   var avail=(b[cls]||0)+(parseFloat(addBack)||0);
   if(amount>avail+0.005){
     var nm=cls==='cash'?'Cash in Hand':'Bank balance';
@@ -14656,6 +14676,28 @@ function execDownloadBillPDF(billId){
 
 
 // ── Pay a party directly (verbal allotment — no BOQ / work order / bill needed) ──
+// ── Unpaid bills of a party, and the "Pay Bill" buttons that open Record Payment for them ──
+function billBalance(b){
+  var L=function(v){ try{ return (Array.isArray(v)?v:(v?JSON.parse(v):null))||[]; }catch(e){ return []; } };
+  var sum=function(a){ return a.reduce(function(t,x){ return t+(parseFloat(x.amount)||0); },0); };
+  // every deduction line reduces what is still due: active ones are held back, released ones and
+  // advance adjustments already count as paid
+  return Math.round((sum(L(b.selected_items))+sum(L(b.additions))-sum(L(b.deductions))-sum(WA_PAYMENTS.filter(function(p){return p.bill_id===b.id;})))*100)/100;
+}
+function unpaidBills(type,name,projId){
+  return WA_BILLS.filter(function(b){ return b.project_id===projId&&b.party_type===type&&b.party_name===name; })
+    .map(function(b){ return {b:b,bal:billBalance(b)}; }).filter(function(x){ return x.bal>=1; });
+}
+function payBillOpen(billId){
+  var b=WA_BILLS.find(function(x){return x.id===billId;}); if(!b){ toast('Bill not found. Please reload.','warning'); return; }
+  execOpenPayment(b.id,b.party_type+'::'+b.party_name,b.project_id,billBalance(b));
+}
+// One unpaid bill: open its payment form. Several: open the party so the right bill can be chosen.
+function payBillBtn(list,bodyId,style){
+  if(!list.length) return '';
+  var go=list.length===1?'payBillOpen(\''+list[0].b.id+'\')':'var b=document.getElementById(\''+bodyId+'\');if(b&&b.style.display===\'none\')this.parentNode.click();toast(\'Choose the bill to pay\',\'info\')';
+  return '<button onclick="event.stopPropagation();'+go+'" style="border-radius:6px;padding:5px 12px;font-size:11px;font-weight:800;cursor:pointer;'+style+'">Pay Bill'+(list.length>1?' ('+list.length+')':'')+'</button>';
+}
 function execPayAnyBtn(){
   return '<button onclick="execPayAnyOpen()" style="background:#1565C0;color:white;border:none;border-radius:8px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;">&#10133; Pay a Party</button>'+
     ' <button onclick="ohpOpen()" style="background:var(--card-bg);color:#1565C0;border:1px solid #1565C0;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:800;cursor:pointer;">+ Project Overhead</button>';
