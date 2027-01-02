@@ -6876,6 +6876,18 @@ function execRenderOtherExpenses(){
 
 // ── Petty Expenses sub-tab: cash expenditure from Site Cash Manager, ─────
 // scoped strictly to the currently selected project (matched by name/id).
+// A petty cash expense shared between projects: [[project id, its share], ...]
+function pcShares(x){
+  var J=function(s){ if(Array.isArray(s)) return s; try{ return s?(JSON.parse(s)||[]):[]; }catch(e){ return []; } };
+  var tot=parseFloat(x.amount)||0, allocs=J(x.project_allocations), ids=J(x.project_ids);
+  if(allocs.length) return allocs.map(function(a){ return [a.id,parseFloat(a.amount)||0]; });
+  if(ids.length) return ids.map(function(id){ return [id,tot/ids.length]; });
+  var nm=String(x.project||'').split(',').map(function(s){return s.trim();}).filter(Boolean), out=[];
+  nm.forEach(function(n){ var pp=(PROJ_DATA||[]).find(function(q){return q.name===n;}); if(pp) out.push([pp.id,tot/nm.length]); });
+  return out;
+}
+// "Split: 50 of 100 (2 projects)" for a shared expense, empty for an unshared one
+function pcSplitText(x,share,n){ return n>1?'Split: '+plMoney(share)+' of '+plMoney(x.amount)+' ('+n+' projects)':''; }
 async function execRenderPettyExpenses(containerId){
   var el=document.getElementById(containerId||'exec-content');if(!el)return;
   var projId=PROJ_MOD_SEL_ID||(document.getElementById('exec-proj-sel')||{}).value||'';
@@ -6917,19 +6929,19 @@ async function execRenderPettyExpenses(containerId){
       return projName && (x.project||'').trim().toLowerCase()===projName;
     });
     filtered=filtered.map(function(x){
-      var allocs=[];try{allocs=x.project_allocations?JSON.parse(x.project_allocations):[];}catch(e){}
-      var mine=allocs.find(function(a){return a.id===projId;});
-      var allocAmt=mine?(parseFloat(mine.amount)||0):(parseFloat(x.amount)||0);
-      return Object.assign({},x,{_allocAmt:allocAmt,_isSplit:allocs.length>1});
+      var sh=pcShares(x), mine=sh.find(function(s){return s[0]===projId;});
+      return Object.assign({},x,{_allocAmt:mine?mine[1]:(parseFloat(x.amount)||0),_n:mine?sh.length:1,
+        _also:sh.filter(function(s){return s[0]!==projId;}).map(function(s){ return ((PROJ_DATA.find(function(q){return q.id===s[0];})||{}).name||'another project')+' '+plMoney(s[1]); })});
     });
     filtered.sort(function(a,b){return new Date(b.date||0)-new Date(a.date||0);});
     var total=filtered.reduce(function(s,x){return s+x._allocAmt;},0);
 
     var rowsHtml=filtered.map(function(x){
       return '<div class="pl-li"><span class="pl-d">'+fmtD2(x.date)+'</span>'+
-        '<div class="pl-p"><b>'+esc(x.category||'Expense')+'</b>'+(x._isSplit?'<span class="pl-k">Split '+(x.distribution_method==='contract'?'by contract ratio':'equally')+'</span>':'')+
-          '<div class="pl-m">'+[empName(x.emp_id),x.description,x.bill_no?'Bill '+x.bill_no:''].filter(Boolean).map(esc).join(' &middot; ')+'</div></div>'+
-        '<span class="pl-amt"><b class="c-out">'+plMoney(x._allocAmt)+'</b>'+(x._isSplit?'<small>of '+plMoney(x.amount)+'</small>':'')+'</span></div>';
+        '<div class="pl-p"><b>'+esc(x.category||'Expense')+'</b>'+(x._n>1?'<div class="pl-split">'+pcSplitText(x,x._allocAmt,x._n)+'</div>':'')+
+          '<div class="pl-m">'+[empName(x.emp_id),x.description,x.bill_no?'Bill '+x.bill_no:''].filter(Boolean).map(esc).join(' &middot; ')+'</div>'+
+          (x._n>1?'<div class="pl-m">Other share: '+x._also.map(esc).join(', ')+'</div>':'')+'</div>'+
+        '<span class="pl-amt"><b class="c-out">'+plMoney(x._allocAmt)+'</b>'+(x._n>1?'<small>of '+plMoney(x.amount)+'</small>':'')+'</span></div>';
     }).join('')||'<div class="pl-empty">No petty cash expenses recorded for this project.</div>';
 
     el.innerHTML='<section class="pl-panel p-out">'+plHead('Petty expenses',filtered.length+(filtered.length===1?' entry':' entries'),'<span class="pl-mini">Total<b class="c-out">'+plMoney(total)+'</b></span>')+
@@ -18107,19 +18119,15 @@ async function projLedgerLoad(){
     });
     r[5].forEach(function(x){
       if(x.linked_id) return;   // already counted as a party payment/advance
-      var allocs=[]; try{allocs=x.project_allocations?JSON.parse(x.project_allocations):[];}catch(e){}
-      var ids=[]; try{ids=x.project_ids?JSON.parse(x.project_ids):[];}catch(e){}
-      var parts=[];   // [projectId, amount]
-      if(allocs.length) allocs.forEach(function(a){ parts.push([a.id,parseFloat(a.amount)||0]); });
-      else if(ids.length) ids.forEach(function(id){ parts.push([id,(parseFloat(x.amount)||0)/ids.length]); });
-      else if(x.project){
-        var nm=String(x.project).split(',').map(function(s){return s.trim();}).filter(Boolean);
-        nm.forEach(function(n){ var pp=(PROJ_DATA||[]).find(function(q){return q.name===n;}); if(pp) parts.push([pp.id,(parseFloat(x.amount)||0)/nm.length]); });
-      }
+      var parts=pcShares(x);
       parts.forEach(function(pt){
         if(!ALL && pt[0]!==projId) return;
         cur=pt[0];
         add(x.date,'payment','Petty cash expense',emp[x.emp_id]||'',(x.category||'')+(x.description?' \u2014 '+x.description:''),'Petty Cash',0,pt[1],'');
+        if(parts.length>1&&pt[1]>0){   // shared with other projects: show the whole expense and where the rest went
+          var row=rows[rows.length-1]; row.split=pcSplitText(x,pt[1],parts.length);
+          row.lines=[['Total expense',num(x.amount)]].concat(parts.filter(function(o){return o!==pt;}).map(function(o){ return ['Recorded in '+((pmap[o[0]]||{}).name||'another project'),-o[1]]; }));
+        }
       });
     });
     rows.sort(function(a,b){ return a.date!==b.date?(a.date<b.date?-1:1):(a.inAmt?-1:1); });
@@ -18318,6 +18326,7 @@ function projLedgerRender(){
       '<div class="pl-d">'+fd(r.date)+'</div>'+
       '<div class="pl-p"><b>'+esc(who)+'</b>'+(r.party?'<span class="pl-k">'+esc(r.label)+'</span>':'')+
         ((r.ref||r.note)?'<div class="pl-m">'+[r.ref,r.note].filter(Boolean).map(esc).join(' &middot; ')+'</div>':'')+
+        (r.split?'<div class="pl-split">'+r.split+'</div>':'')+
         (r.proj?'<div class="pl-m pl-pn" title="'+esc(r.proj).replace(/"/g,'&quot;')+'">'+esc(r.proj)+'</div>':'')+
         (r.lines?'<details class="pl-bk"><summary>Breakup</summary>'+r.lines.map(function(l){ return '<div class="pl-bl"><span>'+esc(String(l[0]).replace('(TDS)','').replace(/^\u2212 /,'Less: ').replace(/^[+=] /,'').trim())+'</span><b>'+f(l[1])+'</b></div>'; }).join('')+
           '<div class="pl-bl pl-bt"><span>'+(r.inAmt?'Net received':'Net paid')+'</span><b>'+f(amt)+'</b></div></details>':'')+'</div>'+
@@ -18399,6 +18408,7 @@ function projLedgerRender(){
     '.pl-tr{display:grid;grid-template-columns:82px minmax(160px,1fr) 104px repeat(4,minmax(96px,122px));gap:0 12px;padding:9px 16px;border-bottom:1px solid var(--border);font-size:12.5px;align-items:start;}.pl-tr:last-child{border-bottom:0;}',
     '.pl-th{font-size:11.5px;font-weight:700;color:var(--text2);background:var(--bg);padding:7px 16px;}.pl-tf{font-weight:800;background:var(--bg);border-radius:0 0 10px 10px;}',
     '.pl-n{text-align:right;white-space:nowrap;}.pl-in{color:var(--c-in);font-weight:700;}.pl-out{color:var(--c-out);font-weight:700;}.pl-g,.pl-d,.pl-mode{color:var(--text2);}.pl-b{font-weight:600;}.pl-tf .pl-b{font-weight:800;}',
+    '.pl-split{display:inline-block;font-size:11.5px;font-weight:700;color:var(--c-bal);background:var(--t-bal);border-radius:5px;padding:1px 7px;margin-top:3px;}.pl-li .pl-split{margin:0 0 0 8px;}',
     '.pl .pl-rf{color:var(--c-in);}@media(max-width:700px){.pl .pl-out.pl-rf:not(.pl-e)::before{content:"+ ";}.pl-rf>span{display:none;}}',
     '.pl-p{min-width:0;overflow-wrap:anywhere;}.pl-k{color:var(--text2);margin-left:8px;font-size:12px;}.pl-m{color:var(--text2);font-size:11.5px;margin-top:2px;}.pl-pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.pl-bk{margin-top:3px;max-width:330px;}.pl-bk summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--c-bal);width:max-content;}.pl-bk[open]{padding-bottom:4px;}.pl-bt{border-top:1px solid var(--border);padding-top:4px;}',
@@ -18442,7 +18452,7 @@ function projLedgerExport(kind){
   var header=['Date','Particulars','Reference / breakup','Mode','Gross','Net Received','Net Paid','Balance'];
   var rows=d.rows.map(function(r){
     var bk=r.lines?(' ['+r.lines.map(function(l){return l[0]+' '+(Math.round(l[1]*100)/100);}).join('; ')+']'):'';
-    return [fd(r.date),(r.proj?r.proj+' | ':'')+r.label+(r.party?' - '+r.party:''),r.ref+(r.note?' ('+r.note+')':'')+bk,r.mode,Math.round((r.gross||r.inAmt||r.outAmt)*100)/100,r.inAmt?Math.round(r.inAmt*100)/100:'',r.outAmt?Math.round(r.outAmt*100)/100:'',Math.round(r.bal*100)/100]; });
+    return [fd(r.date),(r.proj?r.proj+' | ':'')+r.label+(r.party?' - '+r.party:''),r.ref+(r.note?' ('+r.note+')':'')+(r.split?' ('+r.split+')':'')+bk,r.mode,Math.round((r.gross||r.inAmt||r.outAmt)*100)/100,r.inAmt?Math.round(r.inAmt*100)/100:'',r.outAmt?Math.round(r.outAmt*100)/100:'',Math.round(r.bal*100)/100]; });
   rows.push(['TOTAL','','','','',Math.round(d.tin*100)/100,Math.round(d.tout*100)/100,Math.round(d.closing*100)/100]);
   plPaidSplit(d).forEach(function(l){ rows.push(['','Net paid through: '+l[0],'','','','',Math.round(l[1]*100)/100,'']); });
   if(kind==='csv'){ if(typeof accExportCSV==='function') accExportCSV('Project_Ledger_'+localISO()+'.csv',[[title],[(PL_STATE.from||PL_STATE.to)?('Period: '+(PL_STATE.from||'start')+' to '+(PL_STATE.to||'today')):'All time'],[''],header].concat(rows)); }
