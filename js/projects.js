@@ -2860,7 +2860,8 @@ async function execLoadItems(silent){
       safe(sbFetch('sales_bills',{select:'*',filter:'project_id=eq.'+projId,order:'created_at.desc'})),
       safe(sbFetch('sales_payments',{select:'*',filter:'project_id=eq.'+projId,order:'payment_date.desc'})),
       safe(sbFetch('subcontracts',{select:'*',filter:'project_id=eq.'+projId})),
-      safe(sbFetch('client_advances',{select:'*',filter:'project_id=eq.'+projId,order:'date.desc'}))
+      safe(sbFetch('client_advances',{select:'*',filter:'project_id=eq.'+projId,order:'date.desc'})),
+      safe(sbFetch('other_expenses',{select:'*',filter:'project_id=eq.'+projId+'&type=eq.refund',order:'date.desc'}))
     ]);
     WA_ITEMS=sortByItemCode(Array.isArray(r[0])?r[0]:[]);
     WA_SUBS=Array.isArray(r[1])?r[1]:[];
@@ -2880,6 +2881,7 @@ async function execLoadItems(silent){
     WA_SALES_PAYMENTS=Array.isArray(r[13])?r[13]:[];
     WA_SUBCONTRACTS=Array.isArray(r[14])?r[14]:[];
     WA_CLIENT_ADVANCES=Array.isArray(r[15])?r[15]:[];
+    WA_REFUNDS=Array.isArray(r[16])?r[16]:[];
     STORE_PROJ_ID=projId;
     WA_LOADED_PROJ = projId; // mark this project as loaded
   }catch(e){WA_ITEMS=[];WA_LOADED_PROJ='';console.error(e);}
@@ -6585,6 +6587,228 @@ async function ohpSave(projId,btn,old){
     otherExpRefresh();
   }catch(e){ btn.disabled=false; toast('Error: '+e.message,'error'); }
 }
+// ── Refund Received: money a party returns to us ──
+// Saved in other_expenses (type 'refund', amount positive). Details are kept in remarks and read back by rfMeta().
+// Against: advance = unused advance returned (the advance is marked used by that much)
+//          excess  = extra or wrong payment on a bill returned (bill amount stays, payment goes down)
+//          reduced = the bill itself came down (rate, quantity, quality): bill and payment both go down
+//          other   = not linked to an advance or bill: lowers the project's cost
+var WA_REFUNDS=[];
+var RF_KIND={advance:'Advance returned',excess:'Excess payment returned',reduced:'Bill amount reduced',other:'Other refund'};
+function rfNum(v){ return Math.round((parseFloat(v)||0)*100)/100; }
+function rfMeta(x){
+  var o={}; String((x&&x.remarks)||'').split(' | ').forEach(function(p){ var i=p.indexOf(': '); if(i>0) o[p.slice(0,i)]=p.slice(i+2); });
+  return {party:o.Party||'',ptype:o['Party type']||'',kind:o.Against||'other',link:o.Link||'',ref2:o['Doc no']||'',mode:o.Mode||'',ref:o.Ref||'',gst:rfNum(o.GST),acc:o.Account||'',note:o.Note||''};
+}
+function rfSum(list,kinds){ return rfNum((list||[]).reduce(function(s,x){ return s+(!kinds||kinds.indexOf(rfMeta(x).kind)>-1?rfNum(x.amount):0); },0)); }
+function rfOfBill(id){ return WA_REFUNDS.filter(function(x){ var m=rfMeta(x); return m.link===id&&(m.kind==='excess'||m.kind==='reduced'); }); }
+function rfOfParty(projId,type,name){ return WA_REFUNDS.filter(function(x){ var m=rfMeta(x); return x.project_id===projId&&m.party===name&&m.ptype===type; }); }
+// For screens that only know bills and payments: a refund on a bill is a payment in reverse, and a
+// 'reduced' one also brings the bill down.
+function rfAsPayments(list){
+  return (list||[]).map(function(x){ return {x:x,m:rfMeta(x)}; }).filter(function(r){ return r.m.link&&(r.m.kind==='excess'||r.m.kind==='reduced'); })
+    .map(function(r){ return {project_id:r.x.project_id,bill_id:r.m.link,amount:-rfNum(r.x.amount),reduced:r.m.kind==='reduced'?rfNum(r.x.amount):0,gst:r.m.gst}; });
+}
+// The accounting entries: used when saving and by Reconcile, so both always agree
+function rfVouchers(x){
+  var m=rfMeta(x), amt=rfNum(x.amount), bank=m.mode==='Cash'?'1001':'1002', nar=x.description+(m.ref?' (Ref: '+m.ref+')':'');
+  var v=[{sourceType:'other_expense',type:'Receipt',debitCode:bank,creditCode:m.kind==='other'?(m.acc||'4110'):'2001',amount:amt,narration:nar},
+    {sourceType:'other_expense_adj',type:'Journal',debitCode:'2001',creditCode:'4003',amount:m.kind==='reduced'?rfNum(amt-m.gst):0,narration:'Bill reduced \u2014 '+nar},
+    {sourceType:'other_expense_gst',type:'Journal',debitCode:'2001',creditCode:'1301',amount:(m.kind==='reduced'||m.kind==='advance')?m.gst:0,narration:'GST (ITC) reversed \u2014 '+nar}];
+  v.forEach(function(o){ o.date=x.date; o.partyName=m.party; }); return v;
+}
+function rfRows(list){
+  return list.map(function(x){
+    var m=rfMeta(x), d=String(x.date||'').split('-');
+    return '<div class="pl-li"><span class="pl-d">'+(d.length===3?d[2]+'/'+d[1]+'/'+d[0]:'\u2014')+'</span>'+
+      '<div class="pl-p"><b>'+esc(m.party||'Refund')+'</b><span class="pl-k">'+RF_KIND[m.kind]+(m.ref2?' \u2014 '+esc(m.ref2):'')+'</span>'+
+        '<div class="pl-m">'+[m.mode,m.ref?'Ref '+m.ref:'',m.gst?'incl. GST '+plMoney(m.gst):'',m.note].filter(Boolean).map(esc).join(' &middot; ')+'</div></div>'+
+      '<b class="c-in">'+plMoney(x.amount)+'</b>'+
+      '<span class="pl-acts"><button type="button" class="pl-btn sm" onclick="rfOpen(\'\',\''+x.id+'\')">Edit</button>'+
+      '<button type="button" class="pl-x" aria-label="Delete refund" title="Delete refund" onclick="rfDelete(\''+x.id+'\')">&#215;</button></span></div>';
+  }).join('')||'<div class="pl-empty">No refunds received in this project.</div>';
+}
+// Refunds Received block in Bills & Payments > Payments
+function rfBlock(projId){
+  var list=WA_REFUNDS.filter(function(x){return x.project_id===projId;});
+  return '<section class="pl-panel p-in" style="margin-bottom:12px;"><div class="pl-hd pl-click" onclick="plToggleBody(\'pay-rf-body\',this)">'+
+    '<button type="button" class="pl-chev" aria-expanded="false" aria-label="Show refunds received"></button>'+
+    '<h3>Refunds Received<small>'+list.length+(list.length===1?' entry':' entries')+'</small></h3>'+
+    '<div class="pl-ha"><span class="pl-mini">Total Refunded<b class="c-in">'+plMoney(rfSum(list))+'</b></span>'+
+    '<button type="button" class="pl-btn sm pri" onclick="event.stopPropagation();rfOpen()">+ Add</button></div></div>'+
+    '<div id="pay-rf-body" style="display:none;">'+rfRows(list)+'</div></section>';
+}
+// What a refund can be recorded against, for one party. old = the refund being edited (its amount is free again)
+function rfTargets(projId,key,old){
+  var om=old?rfMeta(old):{}, back=old?rfNum(old.amount):0, mine=function(p){ return p.project_id===projId&&(p.party_type||'')+'::'+p.party_name===key; };
+  var out=[];
+  WA_ADVANCES.filter(mine).forEach(function(a){
+    var max=rfNum(Math.max(0,rfNum(a.amount)-rfNum(a.adjusted_amount))+(om.kind==='advance'&&om.link===a.id?back:0));
+    if(max>0) out.push({val:'advance:'+a.id,kind:'advance',id:a.id,ref:a.adv_ref||'Advance',max:max,label:'Advance '+(a.adv_ref||'')+' \u2014 unadjusted '+plMoney(max)});
+  });
+  WA_BILLS.filter(mine).forEach(function(b){
+    var L=function(v){ try{ return (Array.isArray(v)?v:(v?JSON.parse(v):null))||[]; }catch(e){ return []; } };
+    var paid=WA_PAYMENTS.filter(function(p){return p.bill_id===b.id;}).reduce(function(s,p){return s+rfNum(p.amount);},0)+L(b.deductions).filter(function(d){return d.is_advance_adj;}).reduce(function(s,d){return s+rfNum(d.amount);},0);
+    var max=rfNum(paid-rfSum(rfOfBill(b.id))+(om.link===b.id?back:0));
+    var gst=L(b.additions).filter(function(a){return a.is_gst;}).reduce(function(s,a){return s+rfNum(a.amount);},0), gross=L(b.selected_items).concat(L(b.additions)).reduce(function(s,a){return s+rfNum(a.amount);},0);
+    if(max>0) out.push({val:'bill:'+b.id,kind:'bill',id:b.id,ref:b.bill_ref||'Bill #'+b.bill_number,max:max,gst:gross>0?gst/gross:0,label:'Bill '+(b.bill_ref||'#'+b.bill_number)+' \u2014 paid '+plMoney(max)});
+  });
+  return out;
+}
+var RF_FORM={};
+// partyKey is optional ("type::name"); editId opens an existing refund
+async function rfOpen(partyKey,editId){
+  if(!PROJ_MOD_SEL_ID){toast('Select a project first','warning');return;}
+  var projId=PROJ_MOD_SEL_ID, old=editId?WA_REFUNDS.find(function(x){return x.id===editId;}):null, om=old?rfMeta(old):null;
+  if(editId&&!old){toast('This refund no longer exists','warning');return;}
+  if(typeof partyTypesLoad==='function'){ try{ await partyTypesLoad(); }catch(e){} }
+  var keys={}, put=function(t,n){ if(n) keys[(t||'')+'::'+n]=1; };
+  WA_ALLOT.forEach(function(a){ if(a.project_id===projId) put(a.exec_type,a.party_name); });
+  [WA_BILLS,WA_ADVANCES,WA_PAYMENTS].forEach(function(l){ l.forEach(function(a){ if(a.project_id===projId) put(a.party_type,a.party_name); }); });
+  if(old) keys=(function(){ var k={}; k[om.ptype+'::'+om.party]=1; return k; })();
+  RF_FORM={projId:projId,old:old};
+  var lbl=partyLblMap({vendor:'Vendor',sc:'Subcontractor',labour_contractor:'Labour Contractor',labour:'Labour',machinery:'Machinery'});
+  var kl=Object.keys(keys).sort(function(a,b){ return a.split('::')[1].localeCompare(b.split('::')[1]); });
+  var q=function(s){ return esc(s).replace(/"/g,'&quot;'); };
+  document.getElementById('exec-sheet-title').textContent=old?'Edit Refund Received':'Refund Received';
+  document.getElementById('exec-sheet-body').innerHTML=
+    '<div style="background:var(--bg);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:11.5px;color:var(--text2);">For money a party has returned to you. It is added to your bank or cash balance and deducted from the amount paid to the party.</div>'+
+    '<label class="flbl">Received From *</label><select id="rf-party" class="fsel" onchange="rfPartyChange()"'+(old?' disabled':'')+'>'+(old?'':'<option value="">Select party</option>')+
+      kl.map(function(k){ var i=k.indexOf('::'), t=k.slice(0,i); return '<option value="'+q(k)+'">'+esc(k.slice(i+2)||'Not entered')+(t?' ('+esc(lbl[t]||t)+')':'')+'</option>'; }).join('')+(old?'':'<option value="*">Other person or firm</option>')+'</select>'+
+    '<div id="rf-name-w" style="display:none;"><label class="flbl">Name *</label><input id="rf-name" class="finp" placeholder="Name of person or firm"></div>'+
+    '<label class="flbl">Refund Against *</label><select id="rf-against" class="fsel" onchange="rfAgainstChange()"'+(old?' disabled':'')+'></select>'+
+    '<div id="rf-why-w" style="display:none;"><label class="flbl">Reason *</label><select id="rf-why" class="fsel" onchange="rfAmtChange(1)"><option value="reduced">Bill amount reduced (rate, quantity or quality)</option><option value="excess">Excess or wrong payment returned (bill amount stays the same)</option></select></div>'+
+    '<div id="rf-acc-w" style="display:none;"><label class="flbl">Reduce cost under *</label><select id="rf-acc" class="fsel">'+ohpAccounts().map(function(a){return '<option value="'+a.code+'"'+(a.code==='4110'?' selected':'')+'>'+esc(a.name)+'</option>';}).join('')+'</select></div>'+
+    '<div class="g2"><div><label class="flbl">Amount Received (\u20b9) *</label><input id="rf-amt" class="finp" type="number" step="0.01" min="0" placeholder="0" oninput="rfAmtChange()"></div>'+
+    '<div><label class="flbl">Date Received *</label><input id="rf-date" class="finp" type="date" value="'+localISO()+'"></div></div>'+
+    '<div id="rf-gst-w" style="display:none;"><label class="flbl">GST included in this amount (\u20b9)</label><input id="rf-gst" class="finp" type="number" step="0.01" min="0" placeholder="0" oninput="RF_FORM.gstTyped=true;rfAmtChange()"></div>'+
+    '<div class="g2"><div><label class="flbl">Received In *</label><select id="rf-mode" class="fsel"><option>Bank Transfer</option><option>UPI</option><option>Cheque</option><option>Cash</option></select></div>'+
+    '<div><label class="flbl">UTR / Cheque No.</label><input id="rf-ref" class="finp" placeholder="Optional"></div></div>'+
+    '<label class="flbl">Remarks</label><input id="rf-note" class="finp" placeholder="Optional">'+
+    '<div id="rf-effect" style="font-size:12px;color:var(--text2);margin-top:10px;line-height:1.5;"></div>';
+  var foot=document.getElementById('exec-sheet-foot');foot.innerHTML='';
+  var cb=document.createElement('button');cb.className='btn btn-outline';cb.textContent='Cancel';cb.onclick=function(){closeSheet('ov-exec','sh-exec');};
+  var sb=document.createElement('button');sb.className='btn btn-navy';sb.textContent=old?'Save Changes':'Save Refund';sb.onclick=function(){rfSave(sb);};
+  foot.appendChild(cb);foot.appendChild(sb);
+  var set=function(id,v){ document.getElementById(id).value=v; };
+  if(old){
+    rfPartyChange(); set('rf-against',om.kind==='other'?'other':(om.kind==='advance'?'advance:':'bill:')+om.link); rfAgainstChange();
+    if(om.kind==='excess'||om.kind==='reduced') set('rf-why',om.kind);
+    RF_FORM.gstTyped=true;
+    set('rf-amt',old.amount); set('rf-gst',om.gst||''); set('rf-date',String(old.date||'').slice(0,10)); if(om.mode) set('rf-mode',om.mode);
+    set('rf-ref',om.ref); set('rf-note',om.note); if(om.acc) set('rf-acc',om.acc); rfAmtChange(1);
+  } else { if(partyKey&&keys[partyKey]) set('rf-party',partyKey); rfPartyChange(); }
+  openSheet('ov-exec','sh-exec');
+}
+function rfVal(id){ return String((document.getElementById(id)||{value:''}).value||'').replace(/\s*\|\s*/g,' / ').trim(); }
+function rfPartyKey(){ return (document.getElementById('rf-party')||{}).value||''; }
+function rfPartyChange(){
+  var key=rfPartyKey(), sel=document.getElementById('rf-against');
+  RF_FORM.targets=key&&key!=='*'?rfTargets(RF_FORM.projId,key,RF_FORM.old):[];
+  document.getElementById('rf-name-w').style.display=key==='*'?'':'none';
+  sel.innerHTML=key?RF_FORM.targets.map(function(t){ return '<option value="'+t.val+'">'+esc(t.label)+'</option>'; }).join('')+'<option value="other">Other (material returned, deposit, etc.)</option>':'<option value="">Select party first</option>';
+  rfAgainstChange();
+}
+function rfTarget(){ var v=(document.getElementById('rf-against')||{}).value; return (RF_FORM.targets||[]).find(function(t){return t.val===v;}); }
+function rfAgainstChange(){
+  var t=rfTarget(), other=(document.getElementById('rf-against')||{}).value==='other';
+  document.getElementById('rf-why-w').style.display=t&&t.kind==='bill'?'':'none';
+  document.getElementById('rf-acc-w').style.display=other?'':'none';
+  RF_FORM.gstTyped=false; document.getElementById('rf-gst').value='';
+  document.getElementById('rf-amt').value=t&&t.kind==='advance'?t.max:'';   // usually the whole unused balance comes back
+  rfAmtChange(1);
+}
+function rfKind(){ var t=rfTarget(); return !t?'other':(t.kind==='advance'?'advance':(rfVal('rf-why')||'reduced')); }
+function rfAmtChange(){
+  var t=rfTarget(), kind=rfKind(), amt=rfNum(rfVal('rf-amt')), gw=document.getElementById('rf-gst-w'), hasGst=kind==='reduced'&&t&&t.gst>0;
+  gw.style.display=hasGst?'':'none';
+  if(hasGst&&!RF_FORM.gstTyped) document.getElementById('rf-gst').value=amt?rfNum(amt*t.gst):'';
+  var e='';
+  if(!amt) e='';
+  else if(t&&amt>t.max+0.005) e='<b style="color:#C62828;">The maximum for this '+(t.kind==='advance'?'advance':'bill')+' is '+plMoney(t.max)+'.</b>';
+  else if(kind==='advance') e='Unadjusted balance of '+esc(t.ref)+' will become <b>'+plMoney(t.max-amt)+'</b>.';
+  else if(kind==='reduced') e='The amount of '+esc(t.ref)+' will be reduced by <b>'+plMoney(amt)+'</b>. Nothing further becomes payable.';
+  else if(kind==='excess') e='The amount of '+esc(t.ref)+' stays the same. Amount paid against it will become <b>'+plMoney(t.max-amt)+'</b>, and any shortfall will show as balance due.';
+  else e='The project cost will be reduced by <b>'+plMoney(amt)+'</b>.';
+  document.getElementById('rf-effect').innerHTML=e;
+}
+// Mark an advance as used (or free again) by the refund: undo = old refund row, amt = new refund amount.
+// Returns {gst, before} - the GST inside the refund, and what to write back if saving fails.
+async function rfAdvance(advId,undo,amt){
+  var a=(await sbFetch('work_advances',{select:'*',filter:'id=eq.'+advId})).find(function(x){return x.id===advId;});
+  if(!a) throw new Error('Advance not found');
+  var n=rfNum, before={adjusted_amount:n(a.adjusted_amount),adjusted_work:n(a.adjusted_work),adjusted_gst:n(a.adjusted_gst)};
+  var um=undo?rfMeta(undo):{gst:0}, ua=undo?n(undo.amount):0;
+  var base={adjusted_amount:n(Math.max(0,before.adjusted_amount-ua)),adjusted_work:n(Math.max(0,before.adjusted_work-(ua-um.gst))),adjusted_gst:n(Math.max(0,before.adjusted_gst-um.gst))};
+  var left=n(n(a.amount)-base.adjusted_amount);
+  if(amt>left+0.005) throw new Error('Only '+plMoney(left)+' is unadjusted in this advance');
+  var h=advRemainingByHead(Object.assign({},a,base)), gst=amt&&h.gst>0?(amt>=left-0.005?h.gst:n(Math.min(h.gst,amt*h.gst/(h.work+h.gst)))):0;
+  if(gst>amt) gst=amt;
+  var patch={adjusted_amount:n(base.adjusted_amount+amt),adjusted_work:n(base.adjusted_work+amt-gst),adjusted_gst:n(base.adjusted_gst+gst)};
+  await rfAdvWrite(advId,patch);
+  return {gst:gst,before:before};
+}
+async function rfAdvWrite(advId,patch){
+  var r=await sbUpdate('work_advances',advId,patch);
+  if(Array.isArray(r)&&!r.length) throw new Error('the advance could not be updated');
+  var m=WA_ADVANCES.find(function(x){return x.id===advId;}); if(m) Object.assign(m,patch);
+}
+async function rfPost(x){
+  if(typeof accAutoPost!=='function') return false;
+  var ok=true, L=rfVouchers(x);
+  for(var i=0;i<L.length;i++) if(L[i].amount>0) ok=(await accAutoPost(Object.assign({sourceId:x.id},L[i])))&&ok;
+  return ok;
+}
+async function rfSave(btn){
+  var F=RF_FORM, old=F.old, t=rfTarget(), kind=rfKind(), key=rfPartyKey(), i=key.indexOf('::');
+  var name=key==='*'?rfVal('rf-name'):key.slice(i+2), ptype=key==='*'?'':key.slice(0,i), amt=rfNum(rfVal('rf-amt')), date=rfVal('rf-date'), gst=kind==='reduced'&&t.gst>0?rfNum(rfVal('rf-gst')):0;
+  if(!key||!name){toast('Select who returned the money','warning');return;}
+  if(amt<=0){toast('Enter a valid amount','warning');return;}
+  if(t&&amt>t.max+0.005){toast('The maximum refund here is '+plMoney(t.max),'warning');return;}
+  if(gst<0||gst>amt){toast('GST cannot be more than the refund amount','warning');return;}
+  if(!date){toast('Date received is required','warning');return;}
+  if(btn.disabled) return; btn.disabled=true;
+  var adv=null, saved=null;
+  try{
+    if(kind==='advance'){ adv=await rfAdvance(t.id,old,amt); gst=adv.gst; }
+    var parts=[['Party',name],['Party type',ptype],['Against',kind],['Link',t?t.id:''],['Doc no',t?t.ref:''],['Mode',rfVal('rf-mode')],['Ref',rfVal('rf-ref')],['GST',gst||''],['Account',kind==='other'?rfVal('rf-acc'):''],['Note',rfVal('rf-note')]].filter(function(p){return p[1]!=='';});
+    var row={description:'Refund received from '+name+(t?' against '+t.ref:''),amount:amt,date:date,remarks:parts.map(function(p){return p[0]+': '+p[1];}).join(' | ')}, res;
+    if(old){
+      res=await sbUpdate('other_expenses',old.id,row);
+      if(Array.isArray(res)&&!res.length) throw new Error('the entry could not be updated');
+      saved=Object.assign({},old,row); WA_REFUNDS=WA_REFUNDS.map(function(x){return x.id===old.id?saved:x;});
+    } else {
+      res=await sbInsert('other_expenses',Object.assign({project_id:F.projId,type:'refund'},row)); saved=res&&res[0];
+      if(!saved) throw new Error('the entry was not saved');
+      WA_REFUNDS.unshift(saved);
+    }
+  }catch(e){
+    if(adv){ try{ await rfAdvWrite(t.id,adv.before); }catch(e2){ toast('Please check the unadjusted balance of '+t.ref,'error'); } }
+    btn.disabled=false; toast('Not saved: '+e.message,'error'); return;
+  }
+  closeSheet('ov-exec','sh-exec');
+  var posted=false;
+  try{ if(old&&typeof accCleanupVouchersForSource==='function') await accCleanupVouchersForSource(old.id); posted=await rfPost(saved); }catch(e){ console.error(e); }
+  toast(posted?(old?'Changes saved':'Refund saved'):'Saved, but not posted to Accounts. Use Accounts, Reconcile to post it.',posted?'success':'warning');
+  otherExpRefresh();
+}
+async function rfDelete(id){
+  var x=WA_REFUNDS.find(function(r){return r.id===id;}); if(!x) return;
+  var m=rfMeta(x);
+  if(!confirm('Delete this refund of '+plMoney(x.amount)+' from '+m.party+'?'+(m.ref2?'\n'+m.ref2+' will go back to how it was before the refund.':''))) return;
+  var adv=null;
+  try{
+    if(m.kind==='advance') adv=await rfAdvance(m.link,x,0);
+    await sbDelete('other_expenses',id);
+  }catch(e){
+    if(adv){ try{ await rfAdvWrite(m.link,adv.before); }catch(e2){} }
+    toast('Not deleted: '+e.message,'error'); return;
+  }
+  WA_REFUNDS=WA_REFUNDS.filter(function(r){return r.id!==id;});
+  if(typeof accCleanupVouchersForSource==='function') accCleanupVouchersForSource(id);
+  toast('Refund deleted','success'); otherExpRefresh();
+}
+
 // Redraw whichever screen the entry was added or deleted from
 function otherExpRefresh(){ if(WA_SUBTAB==='bills') execRenderBills(); else if(WA_SUBTAB==='otherexp') execRenderOtherExpenses(); }
 
@@ -10171,6 +10395,8 @@ function execRenderBills(){
         var d=[];try{d=b.deductions?JSON.parse(b.deductions):[];}catch(e){}
         return s+d.filter(function(x){return !x.released&&!x.is_advance_adj;}).reduce(function(s2,x){return s2+(parseFloat(x.amount)||0);},0);
       },0);
+      var pRef=rfOfParty(projId,p.type,p.name), refAdv=rfSum(pRef,['advance']), refRed=rfSum(pRef,['reduced']), refAll=rfSum(pRef);
+      grossBilled-=refRed;   // bill brought down by a refund
       var netPayable=grossBilled-totalDedHeld;
       var pPaid=WA_PAYMENTS.filter(function(py){return py.project_id===projId&&py.party_name===p.name&&py.party_type===p.type;});
       var cashPaid=pPaid.reduce(function(s,py){return s+(parseFloat(py.amount)||0);},0);
@@ -10180,8 +10406,8 @@ function execRenderBills(){
       },0);
       var pAdvances=WA_ADVANCES.filter(function(a){return a.project_id===projId&&a.party_name===p.name&&a.party_type===p.type;});
       var totalAdv=pAdvances.reduce(function(s,a){return s+(parseFloat(a.amount)||0);},0);
-      var advPending=Math.max(0,totalAdv-advAdj);
-      var totalPaid=cashPaid+advAdj;
+      var advPending=Math.max(0,totalAdv-advAdj-refAdv);
+      var totalPaid=cashPaid+advAdj-refRed-rfSum(pRef,['excess']);
       var balDue=netPayable-totalPaid;
       var balColor=balDue>0?'#E65100':'#2E7D32';
       grandGross+=grossBilled; grandPaid+=totalPaid; grandBal+=balDue;
@@ -10199,7 +10425,8 @@ function execRenderBills(){
         '<div style="padding:10px 14px;background:var(--bg);text-align:right;border-left:1px solid var(--border);">'+
           '<div style="font-size:9px;color:#4C8C5C;font-weight:700;">PAID + ADV ADJ</div>'+
           '<div style="font-size:13px;font-weight:900;color:#2E7D32;">'+inr(totalPaid)+'</div>'+
-          (advPending>0?'<div style="font-size:9px;color:#F57F17;margin-top:2px;">+'+inr(advPending)+' adv pending</div>':'')+ 
+          (advPending>0?'<div style="font-size:9px;color:#F57F17;margin-top:2px;">+'+inr(advPending)+' adv pending</div>':'')+
+          (refAll>0?'<div style="font-size:9px;color:#2E7D32;margin-top:2px;">Refund received '+inr(refAll)+'</div>':'')+
         '</div>'+
         '<div style="padding:10px 14px;background:var(--bg);text-align:right;border-left:1px solid var(--border);">'+
           '<div style="font-size:9px;color:'+(balDue>0?'#B08050':'#5B8C5C')+';font-weight:700;">BALANCE DUE</div>'+
@@ -10505,8 +10732,9 @@ function execRenderBills(){
       var adds=[];try{adds=b.additions?JSON.parse(b.additions):[];}catch(e){}
       var addTotal=adds.reduce(function(s,a){return s+(parseFloat(a.amount)||0);},0);
       var trueGross=workSubTotal+addTotal;
-      var bNet=trueGross-dedTotal;
-      var bBal=bNet-bPaidAmt-bRelDed-bAdvAdj;
+      var bRef=rfOfBill(b.id), bRefAll=rfSum(bRef), bRefRed=rfSum(bRef,['reduced']);
+      var bNet=trueGross-dedTotal-bRefRed;
+      var bBal=bNet-bPaidAmt-bRelDed-bAdvAdj+bRefAll;
 
       var advAdjDeds=activeDed.filter(function(d){return d.is_advance_adj;});
       // TDS is split out from the generic "regular" deduction list — it's
@@ -10612,6 +10840,8 @@ function execRenderBills(){
             '</tr>';
           }).join('')+
 
+          (bRefRed>0?'<tr style="border-bottom:1px solid var(--border);background:var(--bg);"><td style="padding:5px 8px;">Bill amount reduced (refund received)</td><td style="padding:5px 8px;text-align:right;font-weight:800;color:#E65100;">- '+inr(bRefRed)+'</td></tr>':'')+
+
           // Net payable row
           '<tr style="border-bottom:2px solid #1565C0;background:#EFF6FF;">'+
             '<td style="padding:6px 8px;font-weight:900;color:#1565C0;">Net Payable</td>'+
@@ -10646,6 +10876,7 @@ function execRenderBills(){
             '</td>'+
             '<td style="padding:5px 8px;text-align:right;font-weight:800;color:#2E7D32;">'+inr(bPaidAmt)+'</td>'+
           '</tr>':'')+
+          (bRefAll>0?'<tr style="background:var(--bg);border-bottom:1px solid var(--border);"><td style="padding:5px 8px;">Less: refund received</td><td style="padding:5px 8px;text-align:right;font-weight:800;color:#E65100;">- '+inr(bRefAll)+'</td></tr>':'')+
 
           // Balance due
           '<tr style="background:var(--bg);">'+
@@ -10776,6 +11007,7 @@ function purchaseBillsRegRows(){
     var billItems=[];try{billItems=b.selected_items?JSON.parse(b.selected_items):[];}catch(e){}
     var workAmt=billItems.reduce(function(s,x){return s+(parseFloat(x.amount)||0);},0);
     var gross=workAmt+addTotal;
+    var ref=rfOfBill(b.id); dedTotal+=rfSum(ref,['reduced']); bPaidAmt-=rfSum(ref);   // refunds received on this bill
     var net=gross-dedTotal;
     var bal=net-bPaidAmt-relTotal-advAdjTotal;
     return {b:b,workAmt:workAmt,addTotal:addTotal,gross:gross,dedTotal:dedTotal,advAdjTotal:advAdjTotal,net:net,paid:bPaidAmt,bal:bal};
@@ -10973,8 +11205,9 @@ function execRenderPaymentsCore(el, projId){
     var totalAdv=g.advances.reduce(function(s,a){return s+(parseFloat(a.amount)||0);},0);
     var totalCash=g.payments.reduce(function(s,p){return s+(parseFloat(p.amount)||0);},0);
     var totalAdjusted=g.billAdjs.reduce(function(s,x){return s+(parseFloat(x.ded.amount)||0);},0);
-    var totalPaid=totalCash+totalAdjusted;       // settled against bills
-    var totalMoneyPaid=totalCash+totalAdv;       // all money given to the party, advances in full
+    var refs=rfOfParty(projId,g.type||'',g.name), refAll=rfSum(refs), refAdv=rfSum(refs,['advance']), refRed=rfSum(refs,['reduced']);
+    var totalPaid=totalCash+totalAdjusted-refRed-rfSum(refs,['excess']);   // settled against bills
+    var totalMoneyPaid=totalCash+totalAdv-refAll;   // all money given to the party, advances in full, less refunds
 
     // Advances section (with each advance's bill-adjustment breakdown nested inline)
     var advHtml=g.advances.length?
@@ -10995,6 +11228,9 @@ function execRenderPaymentsCore(el, projId){
                   return (x.bill.bill_ref||'Bill #'+x.bill.bill_number)+' ('+fmtD(x.bill.bill_date)+') &mdash; '+inr(x.ded.amount);
                 }).join(' &bull; ')+
               '</td></tr>' : '';
+            var aRef=refs.filter(function(x){var m=rfMeta(x);return m.kind==='advance'&&m.link===a.id;});
+            if(aRef.length) breakdown+='<tr style="border-bottom:1px solid #FFF3CD;background:#FFFDF5;"><td colspan="9" style="padding:2px 8px 6px 24px;font-size:9px;color:#2E7D32;">&#8618; Refunded: '+
+              aRef.map(function(x){ return fmtD(x.date)+' &mdash; '+inr(x.amount); }).join(' &bull; ')+'</td></tr>';
             return '<tr style="border-bottom:1px solid #FFF3CD;">'+
               '<td style="padding:4px 8px;font-family:monospace;font-weight:700;color:#F57F17;">'+(a.adv_ref||'\u2014')+'</td>'+
               '<td style="padding:4px 8px;">'+fmtD(a.date)+'</td>'+
@@ -11003,14 +11239,14 @@ function execRenderPaymentsCore(el, projId){
               '<td style="padding:4px 8px;color:var(--text3);">'+(a.reference||'\u2014')+'</td>'+
               '<td style="padding:4px 8px;text-align:right;font-weight:800;color:#F57F17;">'+inr(a.amount)+'</td>'+
               '<td style="padding:4px 8px;text-align:right;color:#E65100;">'+( adjAmt>0?inr(adjAmt):'\u2014')+'</td>'+
-              '<td style="padding:4px 8px;text-align:right;font-weight:800;color:'+(pending>0?'#C62828':'#2E7D32')+';">'+( pending>0?inr(pending):'Fully Adj.')+'</td>'+
+              '<td style="padding:4px 8px;text-align:right;font-weight:800;color:'+(pending>0?'#C62828':'#2E7D32')+';">'+( pending>0?inr(pending):(aRef.length?'Settled':'Fully Adj.'))+'</td>'+
               '<td style="padding:4px 8px;display:flex;gap:4px;">'+
                 '<button onclick="execEditAdvance(\''+a.id+'\');" style="font-size:9px;background:#FFF8E1;color:#1565C0;border:1px solid #BBDEFB;border-radius:3px;padding:1px 5px;cursor:pointer;">&#9998;</button>'+
                 '<button onclick="execDelAdvance(\''+a.id+'\');" style="background:none;border:none;color:#C62828;cursor:pointer;font-size:12px;">&#215;</button>'+
               '</td>'+
             '</tr>'+breakdown;
           }).join('')+
-          '<tr style="background:#FFF3CD;font-weight:800;"><td colspan="5" style="padding:5px 8px;">Total Advances</td><td style="padding:5px 8px;text-align:right;color:#F57F17;">'+inr(totalAdv)+'</td><td style="padding:5px 8px;text-align:right;color:#E65100;">'+inr(totalAdjusted)+'</td><td style="padding:5px 8px;text-align:right;color:'+(totalAdv-totalAdjusted>0?'#C62828':'#2E7D32')+';">'+inr(totalAdv-totalAdjusted)+'</td><td></td></tr>'+
+          '<tr style="background:#FFF3CD;font-weight:800;"><td colspan="5" style="padding:5px 8px;">Total Advances</td><td style="padding:5px 8px;text-align:right;color:#F57F17;">'+inr(totalAdv)+'</td><td style="padding:5px 8px;text-align:right;color:#E65100;">'+inr(totalAdjusted+refAdv)+'</td><td style="padding:5px 8px;text-align:right;color:'+(totalAdv-totalAdjusted-refAdv>0?'#C62828':'#2E7D32')+';">'+inr(totalAdv-totalAdjusted-refAdv)+'</td><td></td></tr>'+
         '</table>'+
       '</div>':'';
 
@@ -11042,7 +11278,7 @@ function execRenderPaymentsCore(el, projId){
     // Summary bar
     // Calculate billed amount for this party
     var partyBills=WA_BILLS.filter(function(b){return b.party_name===g.name&&b.party_type===g.type;});
-    var totalBilledAmt=partyBills.reduce(function(s,b){return s+(parseFloat(b.bill_amount)||0);},0);
+    var totalBilledAmt=partyBills.reduce(function(s,b){return s+(parseFloat(b.bill_amount)||0);},0)-refRed;
     var totalDedHeldAmt=partyBills.reduce(function(s,b){
       var ded=[];try{ded=b.deductions?JSON.parse(b.deductions):[];}catch(e){}
       return s+ded.filter(function(d){return !d.released&&!d.is_advance_adj;}).reduce(function(s2,d){return s2+(parseFloat(d.amount)||0);},0);
@@ -11057,9 +11293,10 @@ function execRenderPaymentsCore(el, projId){
         '<div style="text-align:center;background:var(--card-bg);padding:6px;border-radius:6px;"><div style="font-size:9px;color:var(--text3);">Paid Against Bills</div><div style="font-size:12px;font-weight:900;color:#2E7D32;">'+inr(totalPaid)+'</div></div>'+
         '<div style="text-align:center;background:var(--card-bg);padding:6px;border-radius:6px;"><div style="font-size:9px;color:'+(balanceDue>0?'#C62828':'#2E7D32')+';">Balance Due</div><div style="font-size:12px;font-weight:900;color:'+(balanceDue>0?'#C62828':'#2E7D32')+';">'+inr(Math.abs(balanceDue))+(balanceDue<0?' Cr':'')+'</div></div>'+
       '</div>'+
-      '<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px;">'+
+      '<div style="display:grid;grid-template-columns:repeat('+(refAll?3:2)+',1fr);gap:6px;margin-bottom:8px;">'+
         '<div style="text-align:center;background:var(--card-bg);padding:6px;border-radius:6px;"><div style="font-size:9px;color:var(--text3);">Advances Paid</div><div style="font-size:12px;font-weight:900;color:#F57F17;">'+inr(totalAdv)+'</div></div>'+
         '<div style="text-align:center;background:var(--card-bg);padding:6px;border-radius:6px;"><div style="font-size:9px;color:var(--text3);">Cash/Bank Paid</div><div style="font-size:12px;font-weight:900;color:#2E7D32;">'+inr(totalCash)+'</div></div>'+
+        (refAll?'<div style="text-align:center;background:var(--card-bg);padding:6px;border-radius:6px;"><div style="font-size:9px;color:var(--text3);">Refunds Received</div><div style="font-size:12px;font-weight:900;color:#2E7D32;">'+inr(refAll)+'</div></div>':'')+
       '</div>';
 
     var payCollapseId='pay-party-'+key.replace(/[^a-z0-9]/gi,'-');
@@ -11086,6 +11323,7 @@ function execRenderPaymentsCore(el, projId){
           '<div style="font-size:9px;color:rgba(255,255,255,0.85);">Total Payment Done</div>'+
           '<div style="font-size:13px;font-weight:900;color:#fff;">'+inr(totalMoneyPaid)+'</div>'+
           (totalAdv>0?'<div style="font-size:9px;color:rgba(255,255,255,0.85);">incl. advance '+inr(totalAdv)+'</div>':'')+
+          (refAll>0?'<div style="font-size:9px;color:rgba(255,255,255,0.85);">less refund '+inr(refAll)+'</div>':'')+
         '</div>'+
         '<div style="background:rgba(0,0,0,0.2);border-radius:8px;padding:4px 10px;text-align:right;align-self:stretch;display:flex;flex-direction:column;justify-content:center;">'+
           '<div style="font-size:9px;color:rgba(255,255,255,0.85);">Balance Due</div>'+
@@ -11093,6 +11331,7 @@ function execRenderPaymentsCore(el, projId){
         '</div>'+
         payBillBtn(unpaid,payCollapseId,'background:white;color:#1B5E20;border:1px solid white;')+
         '<button onclick="event.stopPropagation();execOpenAdvance(\''+key+'\',\''+projId+'\')" style="background:rgba(255,255,255,0.2);color:white;border:1px solid rgba(255,255,255,0.5);border-radius:6px;padding:4px 10px;font-size:10px;font-weight:700;cursor:pointer;">&#128181; + Advance</button>'+
+        '<button onclick="event.stopPropagation();rfOpen(this.getAttribute(\'data-k\'))" data-k="'+esc(key)+'" style="background:rgba(255,255,255,0.2);color:white;border:1px solid rgba(255,255,255,0.5);border-radius:6px;padding:4px 10px;font-size:10px;font-weight:700;cursor:pointer;">+ Refund</button>'+
       '</div>'+
       '<div id="'+payCollapseId+'" style="display:none;">'+
         '<div style="padding:10px 12px;">'+
@@ -11108,7 +11347,7 @@ function execRenderPaymentsCore(el, projId){
   el.innerHTML='<div style="padding:12px;">'+
     '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;flex-wrap:wrap;"><div style="font-size:13px;font-weight:800;">&#128176; Payments Summary</div><div>'+execPayAnyBtn()+'</div></div>'+
     html+
-    '<div class="pl" id="pay-overheads" data-proj="'+projId+'"></div>'+
+    '<div class="pl">'+rfBlock(projId)+'</div><div class="pl" id="pay-overheads" data-proj="'+projId+'"></div>'+
   '</div>';
   ohpPaymentsBlock(projId);
 }
@@ -14393,10 +14632,12 @@ function execDownloadBillPDF(billId){
   // Sub-Total" drift from the amount actually chosen while generating.
   var workAmtTotal=selItems.reduce(function(s,x){return s+(parseFloat(x.amount)||0);},0);
   var grossAmt=workAmtTotal+totalAdds;
-  var netPayable=grossAmt-totalDed;
+  var billRefs=rfOfBill(b.id), refRed=rfSum(billRefs,['reduced']);
+  var netPayable=grossAmt-totalDed-refRed;
 
   // Payments for this bill
   var billPays=WA_PAYMENTS.filter(function(p){return p.bill_id===b.id;});
+  billPays=billPays.concat(billRefs.map(function(x){ var m=rfMeta(x); return {payment_date:x.date,payment_mode:'Refund received'+(m.mode?' \u2014 '+m.mode:''),reference:m.ref,amount:-rfNum(x.amount)}; }));
   var totalPaid=billPays.reduce(function(s,p){return s+(parseFloat(p.amount)||0);},0);
   var balDue=Math.max(0,netPayable-totalPaid-totalAdvAdj);
 
@@ -14630,7 +14871,7 @@ function execDownloadBillPDF(billId){
     // Summary bar
     '<div class="summary-grid">'+
       '<div class="sum-cell"><div class="sum-lbl">Gross Amount</div><div class="sum-val" style="color:#1565C0;">'+inr(grossAmt)+'</div></div>'+
-      '<div class="sum-cell"><div class="sum-lbl">Deductions</div><div class="sum-val" style="color:#E65100;">'+inr(totalDed)+'</div></div>'+
+      '<div class="sum-cell"><div class="sum-lbl">Deductions</div><div class="sum-val" style="color:#E65100;">'+inr(totalDed+refRed)+'</div></div>'+
       '<div class="sum-cell"><div class="sum-lbl">Net Payable</div><div class="sum-val" style="color:#1565C0;">'+inr(netPayable)+'</div></div>'+
       '<div class="sum-cell"><div class="sum-lbl">Balance Due</div><div class="sum-val" style="color:'+(balDue>0?'#C62828':balDue<0?'#6A1B9A':'#2E7D32')+';">'+inr(balDue)+'</div></div>'+
     '</div>'+
@@ -14658,7 +14899,8 @@ function execDownloadBillPDF(billId){
         )+
         (dedRows?dedRows:'')+
         (relRows?relRows:'')+
-        (activeDed.length?'<tr style="background:#FFF3E0;"><td colspan="4" style="padding:7px 10px;font-weight:900;text-align:right;">Net Payable (after deductions)</td>'+
+        (refRed?'<tr><td colspan="4" style="padding:5px 10px;text-align:right;">Bill amount reduced (refund received)</td><td style="padding:5px 10px;text-align:right;color:#E65100;">- '+inr(refRed)+'</td></tr>':'')+
+        (activeDed.length||refRed?'<tr style="background:#FFF3E0;"><td colspan="4" style="padding:7px 10px;font-weight:900;text-align:right;">Net Payable (after deductions)</td>'+
           '<td style="padding:7px 10px;font-weight:900;text-align:right;color:#1565C0;">'+inr(netPayable)+'</td></tr>':'')+
       '</tfoot>'+
     '</table>'+
@@ -14701,7 +14943,7 @@ function billBalance(b){
   var sum=function(a){ return a.reduce(function(t,x){ return t+(parseFloat(x.amount)||0); },0); };
   // every deduction line reduces what is still due: active ones are held back, released ones and
   // advance adjustments already count as paid
-  return Math.round((sum(L(b.selected_items))+sum(L(b.additions))-sum(L(b.deductions))-sum(WA_PAYMENTS.filter(function(p){return p.bill_id===b.id;})))*100)/100;
+  return Math.round((sum(L(b.selected_items))+sum(L(b.additions))-sum(L(b.deductions))-sum(WA_PAYMENTS.filter(function(p){return p.bill_id===b.id;}))+rfSum(rfOfBill(b.id),['excess']))*100)/100;
 }
 function unpaidBills(type,name,projId){
   return WA_BILLS.filter(function(b){ return b.project_id===projId&&b.party_type===type&&b.party_name===name; })
@@ -14719,7 +14961,8 @@ function payBillBtn(list,bodyId,style){
 }
 function execPayAnyBtn(){
   return '<button onclick="execPayAnyOpen()" style="background:#1565C0;color:white;border:none;border-radius:8px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;">&#10133; Pay a Party</button>'+
-    ' <button onclick="ohpOpen()" style="background:var(--card-bg);color:#1565C0;border:1px solid #1565C0;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:800;cursor:pointer;">+ Project Overhead</button>';
+    ' <button onclick="ohpOpen()" style="background:var(--card-bg);color:#1565C0;border:1px solid #1565C0;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:800;cursor:pointer;">+ Project Overhead</button>'+
+    ' <button onclick="rfOpen()" style="background:var(--card-bg);color:#2E7D32;border:1px solid #2E7D32;border-radius:8px;padding:7px 14px;font-size:12px;font-weight:800;cursor:pointer;">+ Refund Received</button>';
 }
 async function execPayAnyOpen(){
   if(!PROJ_MOD_SEL_ID){toast('Select a project first','warning');return;}
@@ -14892,6 +15135,7 @@ async function execDelAdvance(id){
   toast('Advance deleted','success');
 }
 async function execDelBill(id){
+  if(rfOfBill(id).length){ alert('Cannot delete this bill \u2014 a refund is recorded against it.\nDelete the refund first (Payments, Refunds Received).'); return; }
   if(await billBlockCheck('purchase', id)) return;
   var fmtInr=function(n){ return '₹'+Math.round(n||0).toLocaleString('en-IN'); };
   var bill=WA_BILLS.find(function(b){return b.id===id;});
@@ -17420,14 +17664,14 @@ async function advDeleteBlocked(kind,id){
     var found=[];
     var rows=await sbFetch(table,{select:'id,project_id,adjusted_amount',filter:'id=eq.'+id});
     var r=rows&&rows[0]; if(!r) return found;
-    if((parseFloat(r.adjusted_amount)||0)>0) found.push('adjustments against bills');
+    if((parseFloat(r.adjusted_amount)||0)>0) found.push(kind==='work'&&WA_REFUNDS.some(function(x){return rfMeta(x).link===id;})?'a refund recorded against it':'adjustments against bills');
     else{
       var bt=(kind==='client')?'sales_bills':'work_bills';
       var bills=await sbFetch(bt,{select:'id,deductions',filter:'project_id=eq.'+r.project_id});
       if((Array.isArray(bills)?bills:[]).some(function(b){ return b.deductions && String(typeof b.deductions==='string'?b.deductions:JSON.stringify(b.deductions)).indexOf(id)>-1; })) found.push('adjustments against bills');
     }
     return found;
-  },'Remove the adjustment from the bill first, then delete the advance.');
+  },'Remove the adjustment from the bill (or delete the refund) first, then delete the advance.');
 }
 
 // GRN: cannot be deleted once any of that stock has been issued
@@ -17794,6 +18038,12 @@ async function projLedgerLoad(){
     });
     r[4].forEach(function(x){
       cur=x.project_id;
+      if(x.type==='refund'){   // money back from a party: a payment in reverse
+        var fm=rfMeta(x), fa=rfNum(x.amount); if(!(fa>0)) return;
+        rows.push({proj:ALL?((pmap[cur]||{}).name||''):'',date:String(x.date||'').slice(0,10),kind:'payment',label:'Refund received',party:fm.party,ref:RF_KIND[fm.kind]+(fm.ref2?' \u2014 '+fm.ref2:''),mode:fm.mode,inAmt:0,outAmt:-fa,
+          note:[fm.ref?'Ref '+fm.ref:'',fm.note].filter(Boolean).join(' \u00b7 '),gross:-fa,noCost:fm.kind==='excess',lines:fm.gst?[['Work / base amount',-rfNum(fa-fm.gst)],['+ GST',-fm.gst]]:null});
+        return;
+      }
       if(x.type==='overhead'){ var om=ohpMeta(x); add(x.date,'payment','Project overhead',om.paidTo,x.description||'',om.mode,0,parseFloat(x.amount)||0,[om.ref?'Ref '+om.ref:'',om.note].filter(Boolean).join(' \u00b7 ')); return; }
       add(x.date,'payment','Other expense',x.party_name||'',(x.type||'')+(x.description?' \u2014 '+x.description:''),x.payment_mode||'',0,parseFloat(x.amount)||0,'');
     });
@@ -17816,7 +18066,7 @@ async function projLedgerLoad(){
     });
     rows.sort(function(a,b){ return a.date!==b.date?(a.date<b.date?-1:1):(a.inAmt?-1:1); });
     PL_STATE.rows=rows;
-    PL_STATE.open={come:plStillOpen(r[7],r[0],'sales_bill_id',r[1],billBd), pay:plStillOpen(r[8],r[2],'bill_id',r[3],billBd)};
+    PL_STATE.open={come:plStillOpen(r[7],r[0],'sales_bill_id',r[1],billBd), pay:plStillOpen(r[8],r[2].concat(rfAsPayments(r[4].filter(function(x){return x.type==='refund'&&rfMeta(x).kind==='excess';}))),'bill_id',r[3],billBd)};
     projLedgerRender();
   }catch(e){
     if(ticket===PL_STATE.ticket) el.innerHTML='<div style="text-align:center;padding:40px;color:var(--red);">Could not load ledger: '+e.message+'</div>';
@@ -17842,7 +18092,7 @@ function projLedgerData(){
   // Separate totals of additions / GST / TDS / deductions shown in the breakups (a bill's deductions counted once)
   var ex={}, seen={}, gin=0, gout=0, gseen={}, bin=0, bout=0, bseen={}, advDup={in:0,out:0};
   rows.forEach(function(r){
-    var g=r.gross||r.inAmt||r.outAmt;
+    var g=r.noCost?0:(r.gross||r.inAmt||r.outAmt);   // an excess payment returned was never part of the bill's gross
     var bs=(r.lines&&r.lines[0]&&/^(Work done|Work \/ base amount)/.test(r.lines[0][0]))?r.lines[0][1]:g;
     if(r.bkey){ if(!bseen[r.bkey]){ bseen[r.bkey]=1; if(r.inAmt) bin+=bs; else bout+=bs; } } else if(r.inAmt) bin+=bs; else bout+=bs;
     if(r.bkey){ if(!gseen[r.bkey]){ gseen[r.bkey]=1; if(r.inAmt) gin+=g; else gout+=g; } } else if(r.inAmt) gin+=g; else gout+=g;
@@ -17851,7 +18101,7 @@ function projLedgerData(){
     if(r.bkey){ if(seen[r.bkey]) return; seen[r.bkey]=1; }
     advDup[side]+=r.advWork||0;
     r.lines.forEach(function(l){
-      var s=String(l[0]), v=Math.abs(l[1]), c=null;
+      var s=String(l[0]), v=Math.abs(l[1])*(r.outAmt<0?-1:1), c=null;
       if(s.charAt(0)==='+') c=/gst/i.test(s)?'GST':'Additions';
       else if(s.charAt(0)==='\u2212'){ c=/advance adjusted/i.test(s)?'Advance adjusted':(/tds/i.test(s)?'TDS':'Other deductions'); }
       if(!c||!v) return;
@@ -18016,7 +18266,7 @@ function projLedgerRender(){
       '<div class="pl-mode">'+esc(r.mode||'\u2014')+'</div>'+
       '<div class="pl-n pl-g">'+f(r.gross||amt)+'</div>'+
       '<div class="pl-n pl-in'+(r.inAmt?'':' pl-e')+'">'+(r.inAmt?f(r.inAmt):'')+'</div>'+
-      '<div class="pl-n pl-out'+(r.outAmt?'':' pl-e')+'">'+(r.outAmt?f(r.outAmt):'')+'</div>'+
+      '<div class="pl-n pl-out'+(r.outAmt?(r.outAmt<0?' pl-rf':''):' pl-e')+'">'+(r.outAmt<0?'<span>\u2212</span>'+f(-r.outAmt):(r.outAmt?f(r.outAmt):''))+'</div>'+
       '<div class="pl-n pl-b">'+f(r.bal)+'</div></div>';
   }).join('');
 
@@ -18043,7 +18293,7 @@ function projLedgerRender(){
         '<div class="pl-tr pl-tf"><div class="pl-d"></div><div class="pl-p"><b>Total</b></div><div class="pl-mode"></div><div class="pl-n pl-g"></div><div class="pl-n pl-in">'+f(d.tin)+'</div><div class="pl-n pl-out">'+f(d.tout)+'</div><div class="pl-n pl-b">'+f(d.closing)+'</div></div>'
       :'<div class="pl-empty">'+(filtered?'No entries match these filters.':'No receipts or payments entered yet.')+'</div>')+
     '</section>'+
-    '<p class="pl-foot">Gross is the bill or advance before TDS and other deductions. Net is the money that actually moved. Balance is the running total of received minus paid.</p></div>';
+    '<p class="pl-foot">Gross is the bill or advance before TDS and other deductions. Net is the money that actually moved. Balance is the running total of received minus paid. Refunds received from parties are deducted from Paid.</p></div>';
   if(S._focus){   // typing re-draws the page: put the cursor back in the search box
     S._focus=false;
     var si=document.getElementById('pl-search');
@@ -18091,6 +18341,7 @@ function projLedgerRender(){
     '.pl-tr{display:grid;grid-template-columns:82px minmax(160px,1fr) 104px repeat(4,minmax(96px,122px));gap:0 12px;padding:9px 16px;border-bottom:1px solid var(--border);font-size:12.5px;align-items:start;}.pl-tr:last-child{border-bottom:0;}',
     '.pl-th{font-size:11.5px;font-weight:700;color:var(--text2);background:var(--bg);padding:7px 16px;}.pl-tf{font-weight:800;background:var(--bg);border-radius:0 0 10px 10px;}',
     '.pl-n{text-align:right;white-space:nowrap;}.pl-in{color:var(--c-in);font-weight:700;}.pl-out{color:var(--c-out);font-weight:700;}.pl-g,.pl-d,.pl-mode{color:var(--text2);}.pl-b{font-weight:600;}.pl-tf .pl-b{font-weight:800;}',
+    '.pl .pl-rf{color:var(--c-in);}@media(max-width:700px){.pl .pl-out.pl-rf:not(.pl-e)::before{content:"+ ";}.pl-rf>span{display:none;}}',
     '.pl-p{min-width:0;overflow-wrap:anywhere;}.pl-k{color:var(--text2);margin-left:8px;font-size:12px;}.pl-m{color:var(--text2);font-size:11.5px;margin-top:2px;}.pl-pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
     '.pl-bk{margin-top:3px;max-width:330px;}.pl-bk summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--c-bal);width:max-content;}.pl-bk[open]{padding-bottom:4px;}.pl-bt{border-top:1px solid var(--border);padding-top:4px;}',
     '.pl-empty{padding:28px 16px;text-align:center;color:var(--text2);}.pl-foot{font-size:11.5px;color:var(--text2);margin-top:10px!important;max-width:90ch;}',

@@ -2949,12 +2949,21 @@ async function loadDashboardInsights(filterProjId){
       safe(sbFetch('attendance',{select:'employee_id,status',filter:'date=eq.'+(localISO())})),
       safe(sbFetch('petty_cash_expenses',{select:'*'})),
       safe(sbFetch('app_activity_log',{select:'*',filter:'limit=4',order:'created_at.desc'})),
-      safe(sbFetch('attendance_punches',{select:'id',filter:'status=eq.pending'}))
+      safe(sbFetch('attendance_punches',{select:'id',filter:'status=eq.pending'})),
+      safe(sbFetch('other_expenses',{select:'*',filter:'type=eq.refund'}))
     ]);
     var projects=r[0]||[], employees=r[1]||[], boqItems=r[2]||[], execResources=r[3]||[], dailyProgress=r[4]||[],
         pendingRRs=r[5]||[], storeItems=r[6]||[], workBills=r[7]||[], workPayments=r[8]||[], salesBills=r[9]||[],
         salesPayments=r[10]||[], boqJmRows=r[11]||[], plannedResRows=r[12]||[], todayAttendanceRows=r[13]||[], pettyExpenseRows=(r[14]||[]).filter(function(x){return !x.linked_id;}),
         recentActivityRows=r[15]||[], pendingOutsidePunchRows=r[16]||[];
+    // Refunds received on bills: less paid, and a smaller bill when the bill itself came down
+    if(typeof rfAsPayments==='function') rfAsPayments((r[17]||[]).filter(function(x){return x.type==='refund';})).forEach(function(p){
+      workPayments=workPayments.concat([p]);
+      if(!p.reduced) return;
+      var b=workBills.find(function(x){return x.id===p.bill_id;}); if(!b) return;
+      b.bill_amount=(parseFloat(b.bill_amount)||0)-p.reduced;
+      if(p.gst){ var ad=[]; try{ ad=Array.isArray(b.additions)?b.additions.slice():(b.additions?JSON.parse(b.additions):[]); }catch(e){} ad.push({head:'GST',is_gst:true,amount:-p.gst}); b.additions=JSON.stringify(ad); }
+    });
     var presentTodayRows = todayAttendanceRows.filter(function(a){return a.status==='present';});
 
     // Restrict every project-linked source to the user's assigned projects,
@@ -15284,6 +15293,7 @@ async function accReconcile(){
     });
     otherExp.forEach(function(x){
       var amt=parseFloat(x.amount)||0; if(amt<=0) return;
+      if(x.type==='refund'){ rfVouchers(x).forEach(function(v){ check('Refunds received',v.sourceType,x.id,v); }); return; }
       if(x.type==='overhead'){ check('Project overhead','other_expense',x.id,ohpVoucher(x)); return; }
       check('Other expenses','other_expense',x.id,{type:'Payment',date:x.date,partyName:(projById[x.project_id]||{}).name||'',
         debitCode:(ACC_OTHEREXP_CODES[x.type]||'4204'),creditCode:'1002',amount:amt,
@@ -16021,7 +16031,7 @@ function accSrcLabel(t){
     work_bill_tds:'Purchase bill — TDS',work_bill_gst:'Purchase bill — GST',work_payment:'Purchase payment',
     work_advance:'Advance payment',work_advance_tds:'Advance — TDS',work_advance_gst:'Advance — GST',
     client_advance:'Advance received',client_advance_tds:'Advance received — TDS',client_advance_gst:'Advance received — GST',
-    petty_in:'Petty cash funding',petty_cash_in:'Petty cash funding',petty_expense:'Petty cash expense',petty_cash_expense:'Petty cash expense',other_expense:'Other expense',
+    petty_in:'Petty cash funding',petty_cash_in:'Petty cash funding',petty_expense:'Petty cash expense',petty_cash_expense:'Petty cash expense',other_expense:'Other expense',other_expense_adj:'Refund \u2014 bill reduced',other_expense_gst:'Refund \u2014 GST',
     company_expense:'Company overhead',company_expense_gst:'Company overhead — GST',personal_from_overhead:'Personal share of overhead',
     loan:'Loan',loan_txn:'Loan transaction',loan_pay_interest:'Loan interest payment',loan_pay_principal:'Loan repayment',
     loan_interest_month:'Loan interest accrual',employee_advance:'Employee advance'};
@@ -16042,7 +16052,7 @@ var ACC_SRC_TABLE={
   work_advance:'work_advances', work_advance_tds:'work_advances', work_advance_gst:'work_advances',
   client_advance:'client_advances', client_advance_tds:'client_advances', client_advance_gst:'client_advances',
   petty_cash_in:'petty_cash_in', petty_in:'petty_cash_in', petty_cash_expense:'petty_cash_expenses', petty_expense:'petty_cash_expenses',
-  other_expense:'other_expenses',
+  other_expense:'other_expenses', other_expense_adj:'other_expenses', other_expense_gst:'other_expenses',
   company_expense:'company_expenses', company_expense_gst:'company_expenses', personal_from_overhead:'company_expenses',
   loan:'loans', loan_txn:'loan_transactions',
   employee_advance:'employee_advances'
@@ -16507,7 +16517,7 @@ function gstShowDetail(which){
   }
   else if(which==='itc'){
     title='ITC Available — Working';
-    var rows=d.inRows.filter(function(x){return x.gst>0;})
+    var rows=d.inRows.filter(function(x){return x.gst;})
       .map(function(x){
         return '<tr><td>'+(x.bill.bill_ref||x.bill.bill_number||'—')+(x.isOverhead?' <span style="font-size:9px;color:#4A148C;font-weight:700;">OVERHEAD</span>':'')+(x.isAdvance?' <span style="font-size:9px;color:#F57F17;font-weight:700;">ADVANCE</span>':'')+
           '<div style="font-size:10px;color:var(--text3);">'+fmtDate(x.bill.bill_date)+(x.bill.party_name?' · '+x.bill.party_name:'')+'</div></td>'+
@@ -16683,7 +16693,8 @@ async function accGstTab(){
       sbFetch('company_expenses',{select:'*',order:'date.desc'}).catch(function(){return [];}),
       sbFetch('work_advances',{select:'*',order:'date.desc'}).catch(function(){return [];}),
       sbFetch('client_advances',{select:'*',order:'date.desc'}).catch(function(){return [];}),
-      docPrep().catch(function(){})   // company + party GSTINs, for IGST vs CGST+SGST
+      docPrep().catch(function(){}),   // company + party GSTINs, for IGST vs CGST+SGST
+      sbFetch('other_expenses',{select:'*',filter:'type=eq.refund'}).catch(function(){return [];})
     ]);
     var bills=Array.isArray(r[0])?r[0]:[], projects=Array.isArray(r[1])?r[1]:[], workBills=Array.isArray(r[2])?r[2]:[];
     var ohExp=Array.isArray(r[3])?r[3]:[];
@@ -16772,6 +16783,12 @@ async function accGstTab(){
         taxable:0, gst:g, total:g, month:(a.date||'').slice(0,7), isAdvance:true};
     }).filter(Boolean);
     inRows=inRows.concat(advGstRows);
+    // GST inside money returned by a party is credit to give back
+    inRows=inRows.concat((Array.isArray(r[7])?r[7]:[]).filter(function(x){return x.type==='refund';}).map(function(x){
+      var m=rfMeta(x), red=m.kind==='reduced', amt=rfNum(x.amount);
+      if(!red&&!(m.kind==='advance'&&m.gst)) return null;
+      return {bill:{bill_ref:'Refund'+(m.ref2?' \u2014 '+m.ref2:''),bill_date:x.date,party_name:m.party},taxable:red?-(amt-m.gst):0,gst:-m.gst,total:red?-amt:-m.gst,month:String(x.date||'').slice(0,7),isAdvance:!red};
+    }).filter(Boolean));
     var inTaxable=inRows.reduce(function(s,x){return s+x.taxable;},0);
     var inGst=inRows.reduce(function(s,x){return s+x.gst;},0);
 
@@ -20528,8 +20545,8 @@ function annDownloadPDF(){
 
 
 </script>
-<script src="js/registry.js?v=20270102b"></script>
-<script src="js/employee.js?v=20270102b"></script>
-<script src="js/projects.js?v=20270102b"></script>
-<script src="js/finance.js?v=20270102b"></script>
+<script src="js/registry.js?v=20270102c"></script>
+<script src="js/employee.js?v=20270102c"></script>
+<script src="js/projects.js?v=20270102c"></script>
+<script src="js/finance.js?v=20270102c"></script>
 </html>
