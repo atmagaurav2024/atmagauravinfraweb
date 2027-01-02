@@ -18066,7 +18066,7 @@ async function projLedgerLoad(){
     };
     var add=function(date,kind,label,party,ref,mode,inAmt,outAmt,note,gross,lines){
       if(!(inAmt>0||outAmt>0)) return;
-      rows.push({proj:ALL?((pmap[cur]||{}).name||''):'',date:String(date||'').slice(0,10),kind:kind,label:label,party:party||'',ref:ref||'',mode:mode||'',inAmt:inAmt||0,outAmt:outAmt||0,note:note||'',gross:gross||(inAmt||outAmt),lines:lines||null});
+      rows.push({pid:pmap[cur]?cur:'',proj:ALL?((pmap[cur]||{}).name||''):'',date:String(date||'').slice(0,10),kind:kind,label:label,party:party||'',ref:ref||'',mode:mode||'',inAmt:inAmt||0,outAmt:outAmt||0,note:note||'',gross:gross||(inAmt||outAmt),lines:lines||null});
     };
     r[0].forEach(function(p){
       cur=p.project_id; var proj=pj(p.project_id);
@@ -18103,7 +18103,7 @@ async function projLedgerLoad(){
       cur=x.project_id;
       if(x.type==='refund'){   // money back from a party: a payment in reverse
         var fm=rfMeta(x), fa=rfNum(x.amount); if(!(fa>0)) return;
-        rows.push({proj:ALL?((pmap[cur]||{}).name||''):'',date:String(x.date||'').slice(0,10),kind:'payment',label:'Refund received',party:fm.party,ref:RF_KIND[fm.kind]+(fm.ref2?' \u2014 '+fm.ref2:''),mode:fm.mode,inAmt:0,outAmt:-fa,
+        rows.push({pid:pmap[cur]?cur:'',proj:ALL?((pmap[cur]||{}).name||''):'',date:String(x.date||'').slice(0,10),kind:'payment',label:'Refund received',party:fm.party,ref:RF_KIND[fm.kind]+(fm.ref2?' \u2014 '+fm.ref2:''),mode:fm.mode,inAmt:0,outAmt:-fa,
           note:[fm.ref?'Ref '+fm.ref:'',fm.note].filter(Boolean).join(' \u00b7 '),gross:-fa,noCost:fm.kind==='excess',lines:fm.gst?[['Work / base amount',-rfNum(fa-fm.gst)],['+ GST',-fm.gst]]:null});
         return;
       }
@@ -18132,15 +18132,44 @@ async function projLedgerLoad(){
     });
     rows.sort(function(a,b){ return a.date!==b.date?(a.date<b.date?-1:1):(a.inAmt?-1:1); });
     PL_STATE.rows=rows;
-    PL_STATE.open={come:plStillOpen(r[7],r[0],'sales_bill_id',r[1],billBd), pay:plStillOpen(r[8],r[2].concat(rfAsPayments(r[4].filter(function(x){return x.type==='refund'&&rfMeta(x).kind==='excess';}))),'bill_id',r[3].concat(r[4].filter(function(x){return x.type==='overhead'&&ohpMeta(x).bk;}).map(function(x){ return {deductions:ohpMeta(x).bk.deductions.filter(function(d){return d.is_tds;})}; })),billBd)};
+    PL_STATE.calcOpen=function(){ var k=function(l){ return l.filter(function(x){ return plProjOn(pmap[x.project_id]?x.project_id:''); }); };
+      PL_STATE.open={come:plStillOpen(k(r[7]),k(r[0]),'sales_bill_id',k(r[1]),billBd), pay:plStillOpen(k(r[8]),k(r[2]).concat(rfAsPayments(k(r[4]).filter(function(x){return x.type==='refund'&&rfMeta(x).kind==='excess';}))),'bill_id',k(r[3]).concat(k(r[4]).filter(function(x){return x.type==='overhead'&&ohpMeta(x).bk;}).map(function(x){ return {deductions:ohpMeta(x).bk.deductions.filter(function(d){return d.is_tds;})}; })),billBd)}; };
+    PL_STATE.calcOpen();
     projLedgerRender();
   }catch(e){
     if(ticket===PL_STATE.ticket) el.innerHTML='<div style="text-align:center;padding:40px;color:var(--red);">Could not load ledger: '+e.message+'</div>';
   }
 }
+// ── All Projects Ledger: choose which projects are shown. PL_STATE.hide = {project id: 1} for the unticked ones ('' = entries of a deleted project) ──
+function plProjOn(id){ return !PL_STATE.all||!(PL_STATE.hide||{})[id||'']; }
+function plProjList(){
+  var L=(PROJ_DATA||[]).map(function(p){ return {id:p.id,name:p.name||'',code:p.code||''}; });
+  if(PL_STATE.rows.some(function(r){return !r.pid;})) L.push({id:'',name:'Entries of a deleted project',code:''});
+  return L;
+}
+function plProjApply(focusId){
+  var box=document.getElementById('pl-plist'), top=box?box.scrollTop:0;
+  if(PL_STATE.calcOpen) PL_STATE.calcOpen();
+  projLedgerRender();
+  box=document.getElementById('pl-plist'); if(box) box.scrollTop=top;
+  var f=focusId&&document.getElementById(focusId); if(f) f.focus({preventScroll:true});
+}
+function plProjTick(i,on){ var x=plProjList()[i], h=PL_STATE.hide=PL_STATE.hide||{}; if(!x) return; if(on) delete h[x.id]; else h[x.id]=1; plProjApply('pl-pj-'+i); }
+function plProjAll(on){ PL_STATE.hide={}; if(!on) plProjList().forEach(function(x){ PL_STATE.hide[x.id]=1; }); plProjApply(on?'pl-pj-all':'pl-pj-none'); }
+function plProjToggle(open){ PL_STATE.projOpen=open; plProjApply(open?'pl-pj-0':'pl-pj-btn'); }
+document.addEventListener('mousedown',function(e){ if(PL_STATE.projOpen&&!(e.target.closest&&e.target.closest('.pl-pj'))&&document.getElementById('pl-pj-btn')){ PL_STATE.projOpen=false; var w=document.querySelector('.pl-pjw'); if(w) w.remove(); var b=document.getElementById('pl-pj-btn'); b.setAttribute('aria-expanded','false'); } });
+document.addEventListener('keydown',function(e){ if(e.key==='Escape'&&PL_STATE.projOpen&&document.querySelector('.pl-pjw')) plProjToggle(false); });
+function plProjPicker(){
+  var L=plProjList(), n=L.filter(function(x){return plProjOn(x.id);}).length, open=!!PL_STATE.projOpen;
+  return '<div class="pl-pj"><button type="button" id="pl-pj-btn" class="pl-btn'+(n<L.length?' sel':'')+'" aria-haspopup="dialog" aria-expanded="'+open+'" onclick="plProjToggle(!PL_STATE.projOpen)">Projects: '+(n===L.length?'All':n+' of '+L.length)+'<i class="pl-fold-a"></i></button>'+
+    (open?'<div class="pl-pjw" role="dialog" aria-label="Select projects"><div class="pl-pjh" data-sr="1"><b>Select projects</b><button type="button" id="pl-pj-all" onclick="plProjAll(true)">Select all</button><button type="button" id="pl-pj-none" onclick="plProjAll(false)">Clear all</button></div>'+
+      '<div id="pl-plist">'+L.map(function(x,i){ return '<label><input type="checkbox" id="pl-pj-'+i+'"'+(plProjOn(x.id)?' checked':'')+' onchange="plProjTick('+i+',this.checked)"><span>'+(x.code?'<b>'+esc(x.code)+'</b> ':'')+esc(x.name)+'</span></label>'; }).join('')+'</div>'+
+      '<div class="pl-pjf"><button type="button" class="pl-btn sm pri" onclick="plProjToggle(false)">Done</button></div></div>':'')+'</div>';
+}
 function projLedgerData(){
   var S=PL_STATE, bal=0, rows=[], tin=0, tout=0, opening=0;
   S.rows.forEach(function(r){
+    if(!plProjOn(r.pid)) return;
     var d=r.date||'';
     if(S.from && d<S.from){ opening+=r.inAmt-r.outAmt; return; }
     if(S.to && d>S.to) return;
@@ -18304,10 +18333,11 @@ function projLedgerRender(){
   var panel=function(c,t,sub,body){ return '<section class="pl-panel '+c+'"><h3>'+t+(sub?'<small>'+sub+'</small>':'')+'</h3>'+body+'</section>'; };
 
   // ── Heading ──
+  var pl_=S.all?plProjList():[], hid=pl_.filter(function(x){return !plProjOn(x.id);}).length;
   var p=S.proj||{}, st=PROJ_STATUS_MAP[p.status]||{label:p.status||'Active',col:'#1565C0'};
   var fact=function(l,v){ return v?'<div><span>'+l+'</span><b>'+v+'</b></div>':''; };
   var head=S.all
-    ?'<header class="pl-head"><div class="pl-ht"><h2>All Projects</h2><p>Every receipt and payment across '+(PROJ_DATA||[]).length+' projects</p></div></header>'
+    ?'<header class="pl-head"><div class="pl-ht"><h2>All Projects</h2><p>'+(hid?'Receipts and payments of '+(pl_.length-hid)+' of '+pl_.length+' projects':'Every receipt and payment across '+(PROJ_DATA||[]).length+' projects')+'</p></div></header>'
     :'<header class="pl-head"><div class="pl-ht"><p>'+esc(p.code||'')+' <em style="color:'+st.col+';background:'+st.col+'18;">'+esc(st.label)+'</em></p><h2>'+esc(p.name||'')+'</h2><p>'+[p.client,p.location].filter(Boolean).map(esc).join(' &middot; ')+'</p></div>'+
       '<div class="pl-facts">'+fact('Project value',p.contract_value?'\u20b9'+Number(p.contract_value).toLocaleString('en-IN'):'')+fact('Completion',p.completion_date?fd(p.completion_date):'')+'</div></header>';
 
@@ -18337,14 +18367,14 @@ function projLedgerRender(){
       '<div class="pl-n pl-b">'+f(r.bal)+'</div></div>';
   }).join('');
 
-  var filtered=S.from||S.to||S.q||S.kind!=='all';
+  var filtered=S.from||S.to||S.q||S.kind!=='all'||hid;
   el.innerHTML='<div class="pl">'+head+
-    '<div class="pl-bar">'+
+    '<div class="pl-bar" data-sr="1">'+(S.all?plProjPicker():'')+
       '<input id="pl-search" class="pl-inp pl-q" type="search" aria-label="Search entries" placeholder="Search name, bill, reference, mode" value="'+esc(S.q||'').replace(/"/g,'&quot;')+'" oninput="PL_STATE.q=this.value;PL_STATE._focus=true;projLedgerRender()">'+
       '<label>From <input type="date" class="pl-inp" value="'+(S.from||'')+'" onchange="PL_STATE.from=this.value;projLedgerRender()"></label>'+
       '<label>To <input type="date" class="pl-inp" value="'+(S.to||'')+'" onchange="PL_STATE.to=this.value;projLedgerRender()"></label>'+
       '<div class="pl-seg" data-sr="1">'+[['all','All'],['in','Received'],['out','Paid']].map(function(o){ var on=S.kind===o[0]; return '<button type="button" aria-pressed="'+on+'" class="'+(on?'on':'')+'" onclick="PL_STATE.kind=\''+o[0]+'\';projLedgerRender()">'+o[1]+'</button>'; }).join('')+'</div>'+
-      (filtered?'<button type="button" class="pl-btn" onclick="PL_STATE.from=\'\';PL_STATE.to=\'\';PL_STATE.q=\'\';PL_STATE.kind=\'all\';projLedgerRender()">Clear</button>':'')+
+      (filtered?'<button type="button" class="pl-btn" onclick="PL_STATE.from=\'\';PL_STATE.to=\'\';PL_STATE.q=\'\';PL_STATE.kind=\'all\';PL_STATE.hide={};plProjApply()">Clear</button>':'')+
       '<span class="pl-exp"><button type="button" class="pl-btn" onclick="projLedgerExport(\'csv\')">Excel</button><button type="button" class="pl-btn" onclick="projLedgerExport(\'pdf\')">PDF</button></span>'+
     '</div>'+
     '<div class="pl-kpis">'+kpi('Net received',d.tin,'c-in','From clients')+fold('net','pl-kpi')+
@@ -18358,7 +18388,7 @@ function projLedgerRender(){
     '<section class="pl-tbl"><div class="pl-hd"><h3>Entries<small>'+d.rows.length+(d.rows.length===1?' entry':' entries')+'</small></h3>'+(body?sortBox:'')+'</div>'+
       (body?'<div class="pl-tr pl-th"><div>'+th('date','Date')+'</div><div>Particulars</div><div>Mode</div><div class="pl-n">'+th('gross','Gross')+'</div><div class="pl-n">'+th('received','Received')+'</div><div class="pl-n">'+th('paid','Paid')+'</div><div class="pl-n">Balance</div></div>'+body+
         '<div class="pl-tr pl-tf"><div class="pl-d"></div><div class="pl-p"><b>Total</b></div><div class="pl-mode"></div><div class="pl-n pl-g"></div><div class="pl-n pl-in">'+f(d.tin)+'</div><div class="pl-n pl-out">'+f(d.tout)+'</div><div class="pl-n pl-b">'+f(d.closing)+'</div></div>'
-      :'<div class="pl-empty">'+(filtered?'No entries match these filters.':'No receipts or payments entered yet.')+'</div>')+
+      :'<div class="pl-empty">'+(hid&&hid===pl_.length?'No project selected. Use the Projects button to select one or more.':filtered?'No entries match these filters.':'No receipts or payments entered yet.')+'</div>')+
     '</section>'+
     '<p class="pl-foot">Gross is the bill or advance before TDS and other deductions. Net is the money that actually moved. Balance is the running total of received minus paid. Refunds received from parties are deducted from Paid.</p></div>';
   if(S._focus){   // typing re-draws the page: put the cursor back in the search box
@@ -18408,6 +18438,9 @@ function projLedgerRender(){
     '.pl-tr{display:grid;grid-template-columns:82px minmax(160px,1fr) 104px repeat(4,minmax(96px,122px));gap:0 12px;padding:9px 16px;border-bottom:1px solid var(--border);font-size:12.5px;align-items:start;}.pl-tr:last-child{border-bottom:0;}',
     '.pl-th{font-size:11.5px;font-weight:700;color:var(--text2);background:var(--bg);padding:7px 16px;}.pl-tf{font-weight:800;background:var(--bg);border-radius:0 0 10px 10px;}',
     '.pl-n{text-align:right;white-space:nowrap;}.pl-in{color:var(--c-in);font-weight:700;}.pl-out{color:var(--c-out);font-weight:700;}.pl-g,.pl-d,.pl-mode{color:var(--text2);}.pl-b{font-weight:600;}.pl-tf .pl-b{font-weight:800;}',
+    '.pl-pj{position:relative;}#pl-pj-btn.sel{border-color:var(--c-bal);color:var(--c-bal);background:var(--t-bal);}.pl-pjw{position:absolute;z-index:40;top:calc(100% + 6px);left:0;width:420px;max-width:calc(100vw - 48px);background:var(--card-bg);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.18);}',
+    '.pl-pjh{display:flex;align-items:center;gap:14px;padding:10px 14px;border-bottom:1px solid var(--border);font-size:13px;}.pl-pjh b{flex:1;}.pl-pjh button{border:0;background:none;padding:4px 0;color:var(--c-bal);font:700 12px Nunito,sans-serif;cursor:pointer;}#pl-plist{max-height:300px;overflow-y:auto;padding:4px 0;}.pl-pjf{padding:9px 14px;border-top:1px solid var(--border);text-align:right;}',
+    '.pl-bar #pl-plist label{display:flex;align-items:flex-start;gap:10px;padding:8px 14px;font-size:12.5px;line-height:1.4;color:var(--text);cursor:pointer;}.pl-bar #pl-plist label:hover{background:var(--bg);}',
     '.pl-split{display:inline-block;font-size:11.5px;font-weight:700;color:var(--c-bal);background:var(--t-bal);border-radius:5px;padding:1px 7px;margin-top:3px;}.pl-li .pl-split{margin:0 0 0 8px;}',
     '.pl .pl-rf{color:var(--c-in);}@media(max-width:700px){.pl .pl-out.pl-rf:not(.pl-e)::before{content:"+ ";}.pl-rf>span{display:none;}}',
     '.pl-p{min-width:0;overflow-wrap:anywhere;}.pl-k{color:var(--text2);margin-left:8px;font-size:12px;}.pl-m{color:var(--text2);font-size:11.5px;margin-top:2px;}.pl-pn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
@@ -18449,6 +18482,8 @@ function projLedgerExport(kind){
   var d=projLedgerData();
   var fd=function(x){ var p=String(x||'').split('-'); return p.length===3?p[2]+'/'+p[1]+'/'+p[0]:(x||''); };
   var title='Project Ledger \u2014 '+(PL_STATE.projName||'');
+  var pl_=PL_STATE.all?plProjList():[], on=pl_.filter(function(x){return plProjOn(x.id);});
+  if(on.length<pl_.length) title='Project Ledger \u2014 '+(on.length>5?on.length+' of '+pl_.length+' projects':on.map(function(x){return x.code||x.name;}).join(', '));   // selected projects only
   var header=['Date','Particulars','Reference / breakup','Mode','Gross','Net Received','Net Paid','Balance'];
   var rows=d.rows.map(function(r){
     var bk=r.lines?(' ['+r.lines.map(function(l){return l[0]+' '+(Math.round(l[1]*100)/100);}).join('; ')+']'):'';
